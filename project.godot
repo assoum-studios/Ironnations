@@ -1,0 +1,56 @@
+; Engine configuration file.
+; Iron Nations: Offline Strategy (Godot 4.8 stable, see DECISIONS.md)
+
+config_version=5
+
+[application]
+
+config/name="Iron Nations"
+config/description="Iron Nations: Offline Strategy"
+config/version="0.1.0"
+run/main_scene="res://scenes/boot/boot.tscn"
+config/features=PackedStringArray("4.8", "Mobile")
+boot_splash/bg_color=Color(0.054902, 0.0705882, 0.12549, 1)
+boot_splash/show_image=true
+boot_splash/image="res://assets/brand/generated/splash.png"
+boot_splash/fullsize=false
+boot_splash/use_filter=true
+config/icon="res://assets/brand/generated/icon_legacy_192.png"
+run/low_processor_mode=false
+config/quit_on_go_back=false
+
+[autoload]
+
+DataDB="*res://scripts/core/data_db.gd"
+Settings="*res://scripts/core/game_settings.gd"
+GameLog="*res://scripts/core/game_log.gd"
+
+[display]
+
+window/size/viewport_width=2400
+window/size/viewport_height=1080
+window/size/window_width_override=1600
+window/size/window_height_override=720
+window/stretch/mode="canvas_items"
+window/stretch/aspect="expand"
+window/handheld/orientation=4
+
+[gui]
+
+theme/custom="res://assets/ui/iron_theme.tres"
+
+[input_devices]
+
+pointing/emulate_touch_from_mouse=true
+
+[physics]
+
+common/physics_ticks_per_second=30
+
+[rendering]
+
+renderer/rendering_method="mobile"
+renderer/rendering_method.mobile="mobile"
+textures/vram_compression/import_etc2_astc=true
+anti_aliasing/quality/msaa_3d=1
+environment/defaults/default_clear_color=Color(0.054902, 0.0705882, 0.12549, 1)

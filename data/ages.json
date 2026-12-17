@@ -1,0 +1,64 @@
+{
+  "_comment": "Brief section 5.1 / 5.2. Index 0 = Age of Dawn. Values marked tunable are balance placeholders (see DECISIONS.md).",
+  "ages": [
+    {
+      "id": "dawn", "index": 0, "name": "Age of Dawn", "short": "Dawn",
+      "look": "Huts, spears, slings",
+      "new_resources": ["harvest", "lumber", "coin"],
+      "target_arrival_min": 0,
+      "research_time_s": 30,
+      "advance_cost": {},
+      "loading_background": "res://assets/art/backgrounds/bg_loading_dawn.png",
+      "general_portrait": "res://assets/art/portraits/portrait_general_dawn.png",
+      "army_portrait": "res://assets/art/portraits/portrait_army_bronze.png"
+    },
+    {
+      "id": "bronze", "index": 1, "name": "Age of Bronze", "short": "Bronze",
+      "look": "Sandstone, bronze, chariots",
+      "new_resources": ["ore"],
+      "target_arrival_min": 6,
+      "research_time_s": 38,
+      "advance_cost": {"harvest": 400, "lumber": 300, "coin": 200},
+      "loading_background": "res://assets/art/backgrounds/bg_loading_bronze.png",
+      "general_portrait": "res://assets/art/portraits/portrait_general_bronze.png",
+      "army_portrait": "res://assets/art/portraits/portrait_army_bronze.png"
+    },
+    {
+      "id": "crowns", "index": 2, "name": "Age of Crowns", "short": "Crowns",
+      "look": "Castles, knights",
+      "new_resources": ["insight"],
+      "target_arrival_min": 13,
+      "research_time_s": 45,
+      "advance_cost": {"harvest": 800, "lumber": 600, "coin": 500, "ore": 300},
+      "loading_background": "res://assets/art/backgrounds/bg_loading_crowns.png",
+      "general_portrait": "res://assets/art/portraits/portrait_general_crowns.png",
+      "army_portrait": "res://assets/art/portraits/portrait_army_crowns.png"
+    },
+    {
+      "id": "powder", "index": 3, "name": "Age of Powder", "short": "Powder",
+      "look": "Star forts, muskets, cannons",
+      "new_resources": [],
+      "target_arrival_min": 21,
+      "research_time_s": 53,
+      "advance_cost": {"harvest": 1400, "lumber": 1000, "coin": 1000, "ore": 700, "insight": 400},
+      "loading_background": "res://assets/art/backgrounds/bg_loading_powder.png",
+      "general_portrait": "res://assets/art/portraits/portrait_general_powder.png",
+      "army_portrait": "res://assets/art/portraits/portrait_army_powder.png"
+    },
+    {
+      "id": "steam", "index": 4, "name": "Age of Steam", "short": "Steam",
+      "look": "Brick, factories, rifles, artillery",
+      "new_resources": [],
+      "target_arrival_min": 30,
+      "research_time_s": 60,
+      "advance_cost": {"harvest": 2200, "lumber": 1600, "coin": 1700, "ore": 1200, "insight": 800},
+      "loading_background": "res://assets/art/backgrounds/bg_loading_steam.png",
+      "general_portrait": "res://assets/art/portraits/portrait_general_steam.png",
+      "army_portrait": "res://assets/art/portraits/portrait_army_steam.png"
+    }
+  ],
+  "advance_time_s": 60,
+  "border_growth_per_age": 0.10,
+  "unit_cost_growth_per_age": 0.15,
+  "age_up_celebration_s": 2.5
+}

@@ -1,0 +1,105 @@
+{
+  "_comment": "Brief section 10. Adding a nation is a data-only change: add an entry here plus its emblem and card art. unique_unit.replaces = [line id, age index]. Modifier values are tunable unless the brief gave a number.",
+  "nations": [
+    {"id": "romans", "name": "Romans", "free": true,
+     "bonus_text": "Borders +20%, cheaper Garrisons",
+     "modifiers": [
+       {"type": "border_radius_mult", "value": 1.2},
+       {"type": "building_cost_mult", "building": "garrison", "value": 0.75}
+     ],
+     "unique_unit": {"id": "legionary", "name": "Legionary", "replaces": ["line_infantry", 1], "stat_mult": {"hp": 1.15, "attack": 1.15}},
+     "emblem": "res://assets/art/emblems/emblem_romans.png", "emblem_symbol": "Eagle with laurel",
+     "card": "res://assets/art/cards/card_romans_legionary.png",
+     "cities": ["Roma", "Capua", "Ravenna", "Mediolanum", "Neapolis", "Tarentum", "Ostia", "Verona", "Aquileia", "Brundisium", "Florentia", "Genua"]},
+    {"id": "greeks", "name": "Greeks", "free": false,
+     "bonus_text": "Monuments 25% cheaper, Shrines heal faster",
+     "modifiers": [
+       {"type": "monument_cost_mult", "value": 0.75},
+       {"type": "shrine_heal_mult", "value": 1.5}
+     ],
+     "unique_unit": {"id": "hoplite", "name": "Hoplite", "replaces": ["spear", 1], "stat_mult": {"hp": 1.25, "attack": 1.1}},
+     "emblem": "res://assets/art/emblems/emblem_greeks.png", "emblem_symbol": "Owl",
+     "card": "res://assets/art/cards/card_greeks_hoplite.png",
+     "cities": ["Athenai", "Sparta", "Korinthos", "Thebai", "Argos", "Delphoi", "Olympia", "Syrakousai", "Miletos", "Rhodos", "Megara", "Ephesos"]},
+    {"id": "persians", "name": "Persians", "free": false,
+     "bonus_text": "Higher Harvest cap, Settlements +25% health",
+     "modifiers": [
+       {"type": "cap_mult", "resource": "harvest", "value": 1.2},
+       {"type": "building_hp_mult", "building": "settlement", "value": 1.25}
+     ],
+     "unique_unit": {"id": "immortal", "name": "Immortal", "replaces": ["ranged", 1], "stat_mult": {"hp": 1.3, "attack": 1.1}},
+     "emblem": "res://assets/art/emblems/emblem_persians.png", "emblem_symbol": "Lion",
+     "card": "res://assets/art/cards/card_persians_immortal.png",
+     "cities": ["Persepolis", "Pasargadae", "Susa", "Ekbatana", "Babylon", "Sardis", "Bactra", "Isfahan", "Rhagae", "Merv", "Shiraz", "Tus"]},
+    {"id": "arabs", "name": "Arabs", "free": true,
+     "bonus_text": "Better Bazaar prices, faster cavalry",
+     "modifiers": [
+       {"type": "bazaar_spread_mult", "value": 0.6},
+       {"type": "speed_mult", "class": "cavalry", "value": 1.15}
+     ],
+     "unique_unit": {"id": "camel_rider", "name": "Camel Rider", "replaces": ["light_cavalry", 2], "stat_mult": {"hp": 1.15, "attack": 1.1}, "bonus_vs_add": {"cavalry": 1.5}},
+     "emblem": "res://assets/art/emblems/emblem_arabs.png", "emblem_symbol": "Camel with palm",
+     "card": "res://assets/art/cards/card_arabs_camel_rider.png",
+     "cities": ["Dimashq", "Baghdad", "Qurtuba", "Al-Qahira", "Halab", "Basra", "Kufa", "Fustat", "Tulaytula", "Ishbiliya", "Mosul", "Gharnata"]},
+    {"id": "turks", "name": "Turks", "free": false,
+     "bonus_text": "Cheaper siege, capture Settlements faster",
+     "modifiers": [
+       {"type": "unit_cost_mult", "class": "siege", "value": 0.75},
+       {"type": "capture_speed_mult", "value": 1.5}
+     ],
+     "unique_unit": {"id": "janissary", "name": "Janissary", "replaces": ["line_infantry", 3], "stat_mult": {"hp": 1.15, "attack": 1.2}},
+     "emblem": "res://assets/art/emblems/emblem_turks.png", "emblem_symbol": "Grey wolf",
+     "card": "res://assets/art/cards/card_turks_janissary.png",
+     "cities": ["Bursa", "Edirne", "Konya", "Ankara", "Iznik", "Sivas", "Kayseri", "Trabzon", "Amasya", "Manisa", "Antalya", "Izmir"]},
+    {"id": "chinese", "name": "Chinese", "free": true,
+     "bonus_text": "Workers train 2x faster, higher Insight cap",
+     "modifiers": [
+       {"type": "train_time_mult", "unit": "worker", "value": 0.5},
+       {"type": "cap_mult", "resource": "insight", "value": 1.2}
+     ],
+     "unique_unit": {"id": "fire_lancer", "name": "Fire Lancer", "replaces": ["ranged", 3], "stat_mult": {"hp": 1.1, "attack": 1.25}},
+     "emblem": "res://assets/art/emblems/emblem_chinese.png", "emblem_symbol": "Dragon",
+     "card": "res://assets/art/cards/card_chinese_fire_lancer.png",
+     "cities": ["Chang'an", "Luoyang", "Kaifeng", "Nanjing", "Hangzhou", "Chengdu", "Xianyang", "Suzhou", "Yangzhou", "Taiyuan", "Guangzhou", "Beijing"]},
+    {"id": "japanese", "name": "Japanese", "free": false,
+     "bonus_text": "Cheaper infantry, Garrisons build faster",
+     "modifiers": [
+       {"type": "unit_cost_mult", "class": "infantry", "value": 0.85},
+       {"type": "build_time_mult", "building": "garrison", "value": 0.67}
+     ],
+     "unique_unit": {"id": "samurai", "name": "Samurai", "replaces": ["line_infantry", 2], "stat_mult": {"hp": 1.1, "attack": 1.25}},
+     "emblem": "res://assets/art/emblems/emblem_japanese.png", "emblem_symbol": "Crane",
+     "card": "res://assets/art/cards/card_japanese_samurai.png",
+     "cities": ["Nara", "Heian-kyo", "Kamakura", "Edo", "Osaka", "Nagoya", "Sendai", "Kanazawa", "Hakata", "Himeji", "Kagoshima", "Odawara"]},
+    {"id": "norse", "name": "Norse", "free": false,
+     "bonus_text": "Higher Lumber cap, infantry deals extra damage to buildings",
+     "modifiers": [
+       {"type": "cap_mult", "resource": "lumber", "value": 1.2},
+       {"type": "building_damage_mult", "class": "infantry", "value": 1.5}
+     ],
+     "unique_unit": {"id": "berserker", "name": "Berserker", "replaces": ["line_infantry", 2], "stat_mult": {"hp": 1.2, "attack": 1.2}},
+     "emblem": "res://assets/art/emblems/emblem_norse.png", "emblem_symbol": "Raven",
+     "card": "res://assets/art/cards/card_norse_berserker.png",
+     "cities": ["Nidaros", "Uppsala", "Birka", "Hedeby", "Kaupang", "Ribe", "Roskilde", "Bergen", "Sigtuna", "Jorvik", "Dyflin", "Visby"]},
+    {"id": "british", "name": "British", "free": false,
+     "bonus_text": "+20% Coin cap (trade), longer range for ranged units",
+     "modifiers": [
+       {"type": "cap_mult", "resource": "coin", "value": 1.2},
+       {"type": "range_mult", "class": "ranged", "value": 1.15}
+     ],
+     "unique_unit": {"id": "redcoat", "name": "Redcoat", "replaces": ["line_infantry", 3], "stat_mult": {"hp": 1.1, "attack": 1.2, "range_m": 1.1}},
+     "emblem": "res://assets/art/emblems/emblem_british.png", "emblem_symbol": "Lion with crown",
+     "card": "res://assets/art/cards/card_british_redcoat.png",
+     "cities": ["London", "York", "Winchester", "Canterbury", "Bristol", "Oxford", "Norwich", "Chester", "Lincoln", "Exeter", "Durham", "Bath"]},
+    {"id": "americans", "name": "Americans", "free": false,
+     "bonus_text": "Faster construction, cheaper Steam-age research",
+     "modifiers": [
+       {"type": "build_time_mult", "building": "all", "value": 0.8},
+       {"type": "research_cost_mult", "age": 4, "value": 0.75}
+     ],
+     "unique_unit": {"id": "frontier_rifleman", "name": "Frontier Rifleman", "replaces": ["line_infantry", 4], "stat_mult": {"hp": 1.1, "attack": 1.15, "range_m": 1.2}},
+     "emblem": "res://assets/art/emblems/emblem_americans.png", "emblem_symbol": "Bald eagle with stars",
+     "card": "res://assets/art/cards/card_americans_frontier_rifleman.png",
+     "cities": ["Philadelphia", "Boston", "New York", "Charleston", "Baltimore", "Richmond", "Hartford", "Providence", "Albany", "Savannah", "Annapolis", "Concord"]}
+  ]
+}

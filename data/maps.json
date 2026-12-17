@@ -1,0 +1,30 @@
+{
+  "_comment": "Brief section 14. Sizes in metres (1 world unit = 1 m). Generator parameters are tunable. No water gameplay: rivers are shallow and walkable.",
+  "sizes": [
+    {"id": "small",  "name": "Small",  "size_m": 192, "forests_per_player": 4, "deposits_per_player": 2, "rich_spots": 1},
+    {"id": "medium", "name": "Medium", "size_m": 256, "forests_per_player": 5, "deposits_per_player": 3, "rich_spots": 2},
+    {"id": "large",  "name": "Large",  "size_m": 320, "forests_per_player": 6, "deposits_per_player": 3, "rich_spots": 3}
+  ],
+  "types": [
+    {"id": "continent", "name": "Continent", "description": "One big landmass.",
+     "rivers": 1, "river_width_m": 7, "hill_height_m": 4.0, "noise_frequency": 0.012, "edge_falloff": 0.18,
+     "ground": "grass", "tree_density": 1.0, "rock_density": 1.0},
+    {"id": "riverlands", "name": "Riverlands", "description": "Shallow rivers split the land, crossable everywhere.",
+     "rivers": 3, "river_width_m": 9, "hill_height_m": 2.5, "noise_frequency": 0.010, "edge_falloff": 0.15,
+     "ground": "grass", "tree_density": 1.1, "rock_density": 0.7},
+    {"id": "highlands", "name": "Highlands", "description": "Hills and narrow passes.",
+     "rivers": 1, "river_width_m": 6, "hill_height_m": 12.0, "noise_frequency": 0.016, "edge_falloff": 0.15,
+     "ground": "grass_rocky", "tree_density": 0.8, "rock_density": 1.8},
+    {"id": "desert_oasis", "name": "Desert Oasis", "description": "Open sand, rich spots around oases.",
+     "rivers": 0, "oases": 3, "river_width_m": 0, "hill_height_m": 3.0, "noise_frequency": 0.009, "edge_falloff": 0.12,
+     "ground": "sand", "tree_density": 0.35, "rock_density": 1.2}
+  ],
+  "grid_cell_m": 2.0,
+  "start_ring_fraction": 0.34,
+  "start_clear_radius_m": 22,
+  "start_forest_distance_m": [24, 34],
+  "start_deposit_distance_m": [26, 36],
+  "node_slot_sizes": {"forest": [3, 4, 5, 6], "ore_deposit": [2, 3, 4], "rich_bonus": 3},
+  "min_players": 2,
+  "max_players": 4
+}

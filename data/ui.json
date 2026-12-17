@@ -1,0 +1,45 @@
+{
+  "_comment": "Brief section 4.2. Hex colors are exact from the brief.",
+  "colors": {
+    "panel_slate": "#1B1F27", "panel_opacity": 0.88,
+    "gold_trim": "#C9A24A",
+    "bronze": "#A86B32",
+    "molten_orange": "#F28C28",
+    "text_parchment": "#F3E9D2",
+    "deep_navy": "#0E1220"
+  },
+  "player_colors": [
+    {"id": "blue",   "name": "Blue",   "hex": "#2F6FDE"},
+    {"id": "red",    "name": "Red",    "hex": "#D23B32"},
+    {"id": "green",  "name": "Green",  "hex": "#3BA552"},
+    {"id": "yellow", "name": "Yellow", "hex": "#E8C02F"},
+    {"id": "purple", "name": "Purple", "hex": "#8A4FD1"},
+    {"id": "orange", "name": "Orange", "hex": "#E8792B"},
+    {"id": "teal",   "name": "Teal",   "hex": "#22A6A0"},
+    {"id": "white",  "name": "White",  "hex": "#E9E9E9"}
+  ],
+  "achievement_colors": [
+    {"id": "crimson", "name": "Crimson", "hex": "#9E1B32"},
+    {"id": "gold",    "name": "Gold",    "hex": "#D4AF37"},
+    {"id": "black",   "name": "Iron Black", "hex": "#2B2B2B"},
+    {"id": "pink",    "name": "Rose",    "hex": "#E06C9F"}
+  ],
+  "fonts": {
+    "title": {"file": "res://assets/fonts/Cinzel-Variable.ttf", "weight": 900},
+    "title_bold": {"file": "res://assets/fonts/Cinzel-Variable.ttf", "weight": 700},
+    "body": {"file": "res://assets/fonts/Oswald-Variable.ttf", "weight": 700},
+    "body_semibold": {"file": "res://assets/fonts/Oswald-Variable.ttf", "weight": 600}
+  },
+  "loading_tips": [
+    "Workers never carry resources: income goes straight into your stock.",
+    "Every resource has a gathering cap. Spread your workers instead of stacking one Field.",
+    "Your Capital can never be destroyed, only captured. Keep it defended.",
+    "Spears beat cavalry, cavalry beats ranged, ranged beats spears.",
+    "Every Civic research gives +15 population and +1 Settlement.",
+    "Units in foreign land suffer attrition. A General nearby halves it.",
+    "Long-press any unit, building or button to see what it beats and what beats it.",
+    "Monuments are unique: whoever finishes one first keeps it for good.",
+    "Trade carts travel only to your own Capital. Farther Settlements earn more Coin.",
+    "Walls block arrows and bullets. Bring siege, or open a Gate."
+  ]
+}

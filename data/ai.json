@@ -1,0 +1,15 @@
+{
+  "_comment": "Brief section 13 (implemented in milestone 5). Only Brutal has a bonus.",
+  "think_interval_s": 0.4,
+  "difficulties": [
+    {"id": "easy",   "name": "Easy",   "first_attack_min": 12, "worker_target_mult": 0.6, "army_size_mult": 0.5, "gather_bonus": 0.0, "capital_strikes": false, "retreat_damaged": false},
+    {"id": "normal", "name": "Normal", "first_attack_min": 10, "worker_target_mult": 0.85, "army_size_mult": 0.8, "gather_bonus": 0.0, "capital_strikes": false, "retreat_damaged": false},
+    {"id": "hard",   "name": "Hard",   "first_attack_min": 10, "worker_target_mult": 1.0, "army_size_mult": 1.0, "gather_bonus": 0.0, "capital_strikes": true, "retreat_damaged": true},
+    {"id": "brutal", "name": "Brutal", "first_attack_min": 10, "worker_target_mult": 1.0, "army_size_mult": 1.1, "gather_bonus": 0.25, "capital_strikes": true, "retreat_damaged": true}
+  ],
+  "personalities": [
+    {"id": "aggressive", "name": "Aggressive", "war_readiness": 0.8, "demand_chance": 0.6, "war_on_refused_demand": 0.85, "builds_defenses": 0.3},
+    {"id": "defensive",  "name": "Defensive",  "war_readiness": 0.25, "demand_chance": 0.1, "war_on_refused_demand": 0.15, "builds_defenses": 0.9},
+    {"id": "balanced",   "name": "Balanced",   "war_readiness": 0.5, "demand_chance": 0.3, "war_on_refused_demand": 0.5, "builds_defenses": 0.6}
+  ]
+}

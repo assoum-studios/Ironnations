@@ -1,0 +1,33 @@
+{
+  "_comment": "Brief section 11. 12 Monuments, 3 per age from Bronze to Steam, each unique on the map. Costs are tunable; Greeks pay 75%. Percentage gathering bonuses raise both rates and caps.",
+  "losing_race_refund": 0.5,
+  "monuments": [
+    {"id": "great_granary", "name": "Great Granary", "age": 1, "cost": {"lumber": 400, "coin": 300, "ore": 150},
+     "effects": [{"type": "gather_mult", "resources": ["harvest"], "value": 0.20}], "bonus_text": "+20% Harvest"},
+    {"id": "sun_colossus", "name": "Sun Colossus", "age": 1, "cost": {"lumber": 350, "coin": 250, "ore": 250},
+     "effects": [{"type": "gather_mult", "resources": ["coin"], "value": 0.15}], "bonus_text": "+15% Coin"},
+    {"id": "hall_of_laws", "name": "Hall of Laws", "age": 1, "cost": {"lumber": 400, "coin": 350, "ore": 150},
+     "effects": [{"type": "settlement_limit_add", "value": 1}], "bonus_text": "+1 Settlement limit"},
+
+    {"id": "royal_library", "name": "Royal Library", "age": 2, "cost": {"lumber": 600, "coin": 500, "ore": 300, "insight": 150},
+     "effects": [{"type": "gather_mult", "resources": ["insight"], "value": 0.25}, {"type": "research_time_mult", "value": 0.8}], "bonus_text": "+25% Insight, research 20% faster"},
+    {"id": "high_citadel", "name": "High Citadel", "age": 2, "cost": {"lumber": 600, "coin": 400, "ore": 450, "insight": 100},
+     "effects": [{"type": "building_hp_mult", "building": "all", "value": 1.25}, {"type": "range_mult", "building": "lookout", "value": 1.25}], "bonus_text": "All buildings +25% health, Lookouts shoot farther"},
+    {"id": "kings_road", "name": "Kings' Road", "age": 2, "cost": {"lumber": 650, "coin": 450, "ore": 300, "insight": 100},
+     "effects": [{"type": "speed_mult_own_land", "value": 1.10}, {"type": "trade_cart_coin_mult", "value": 1.25}], "bonus_text": "+10% unit speed in your land, trade carts +25% Coin"},
+
+    {"id": "grand_arsenal", "name": "Grand Arsenal", "age": 3, "cost": {"lumber": 900, "coin": 700, "ore": 700, "insight": 250},
+     "effects": [{"type": "unit_cost_mult", "class": "gunpowder_and_siege", "value": 0.8}], "bonus_text": "Siege and gunpowder units 20% cheaper"},
+    {"id": "merchant_exchange", "name": "Merchant Exchange", "age": 3, "cost": {"lumber": 800, "coin": 900, "ore": 500, "insight": 250},
+     "effects": [{"type": "bazaar_spread_mult", "value": 0.7}], "bonus_text": "Better Bazaar prices (smaller buy/sell gap)"},
+    {"id": "war_academy", "name": "War Academy", "age": 3, "cost": {"lumber": 900, "coin": 700, "ore": 700, "insight": 250},
+     "effects": [{"type": "new_unit_attack_mult", "value": 1.10}, {"type": "new_unit_hp_mult", "value": 1.10}], "bonus_text": "New units start with +10% attack and health"},
+
+    {"id": "iron_foundry", "name": "Iron Foundry", "age": 4, "cost": {"lumber": 1300, "coin": 1000, "ore": 1000, "insight": 400},
+     "effects": [{"type": "gather_mult", "resources": ["ore", "lumber"], "value": 0.20}], "bonus_text": "+20% Ore and Lumber"},
+    {"id": "great_railway", "name": "Great Railway", "age": 4, "cost": {"lumber": 1400, "coin": 1100, "ore": 1100, "insight": 400},
+     "effects": [{"type": "speed_mult", "class": "all", "value": 1.15}, {"type": "trade_cart_speed_mult", "value": 2.0}], "bonus_text": "+15% speed for all units, trade carts 2x faster"},
+    {"id": "assembly_of_nations", "name": "Assembly of Nations", "age": 4, "cost": {"lumber": 1300, "coin": 1300, "ore": 900, "insight": 500},
+     "effects": [{"type": "gather_mult", "resources": ["harvest", "lumber", "coin", "ore", "insight"], "value": 0.10}, {"type": "ai_diplomacy_willingness", "value": 0.25}], "bonus_text": "+10% all gathering; AIs more willing to accept peace and alliances"}
+  ]
+}

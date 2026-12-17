@@ -1,0 +1,18 @@
+# Godot
+.godot/
+.import/
+*.translation
+export_credentials.cfg
+android/
+build/
+
+# Secrets: never commit signing material
+*.keystore
+*.jks
+*.p12
+secrets/
+
+# OS / editor
+.DS_Store
+Thumbs.db
+*.tmp

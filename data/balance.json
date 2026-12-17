@@ -1,0 +1,132 @@
+{
+  "_comment": "Global rules from the brief. Numbers given by the brief are exact; others are tunable and listed in DECISIONS.md.",
+  "population": {
+    "start_cap": 50,
+    "per_civic_research": 15,
+    "max_cap": 125,
+    "unit_cost_default": 1,
+    "unit_cost_siege": 2
+  },
+  "settlements": {
+    "start_limit": 1,
+    "per_civic_research": 1,
+    "max_limit_from_research": 6,
+    "hall_of_laws_bonus": 1,
+    "captured_count_above_limit": true,
+    "min_distance_m": 34,
+    "capital_health_mult": 1.5,
+    "capital_extra_arrows": 2,
+    "base_arrows": 1,
+    "arrows_per_garrisoned_worker": 1,
+    "max_garrison": 10,
+    "can_be_destroyed_by_attack": false,
+    "capture_health_fraction": 0.25,
+    "capture_time_s": 10,
+    "turks_capture_speed_mult": 1.5
+  },
+  "capital_hold": {
+    "_comment": "Seconds the attacker must hold the victim's Capital, by the victim's Settlement count (section 6.2).",
+    "brackets": [
+      {"min_settlements": 1, "max_settlements": 2, "hold_s": 60},
+      {"min_settlements": 3, "max_settlements": 4, "hold_s": 120},
+      {"min_settlements": 5, "max_settlements": 999, "hold_s": 180}
+    ]
+  },
+  "borders": {
+    "settlement_radius_m": 26,
+    "shrine_push_m": 8,
+    "bastion_push_m": 10,
+    "growth_per_age": 0.10,
+    "romans_mult": 1.2
+  },
+  "attrition": {
+    "fraction_of_max_hp": 0.01,
+    "interval_s": 2.0,
+    "near_enemy_bastion_mult": 2.0,
+    "near_own_general_mult": 0.5,
+    "logistics_mult": 0.5,
+    "general_radius_m": 14,
+    "bastion_radius_m": 18
+  },
+  "healing": {
+    "idle_own_land_hp_per_s": 0.6,
+    "near_shrine_hp_per_s": 3.0,
+    "shrine_radius_m": 14,
+    "greeks_shrine_mult": 1.5
+  },
+  "construction": {
+    "builder_speed_mult": {"1": 1.0, "2": 1.7, "3": 2.25, "4": 2.8},
+    "extra_builder_step": 0.25,
+    "demolish_refund": 0.5,
+    "cancel_refund": 1.0,
+    "auto_repair_hp_per_s": 1.0,
+    "auto_repair_delay_s": 10.0
+  },
+  "training": {
+    "queue_max": 5,
+    "iron_will_train_time_s": 1.0
+  },
+  "match": {
+    "early_peace_options_min": [0, 5, 10],
+    "early_peace_default_min": {"easy": 5, "normal": 5, "hard": 0, "brutal": 0},
+    "redeclare_war_cooldown_s": 180,
+    "ally_resource_request_cooldown_s": 180,
+    "max_allies": 1,
+    "game_speeds": [0.5, 1.0, 1.5, 2.0],
+    "fog_of_war": false,
+    "continue_after_victory": false,
+    "autosave_interval_s": 300,
+    "simulation_hz": 10
+  },
+  "starting_age_bonus_resources": {
+    "_comment": "Extra stock when a match starts in a later age (tunable).",
+    "dawn":   {},
+    "bronze": {"harvest": 300, "lumber": 300, "coin": 200, "ore": 150},
+    "crowns": {"harvest": 600, "lumber": 600, "coin": 500, "ore": 400, "insight": 200},
+    "powder": {"harvest": 1000, "lumber": 1000, "coin": 900, "ore": 700, "insight": 400},
+    "steam":  {"harvest": 1500, "lumber": 1500, "coin": 1400, "ore": 1100, "insight": 700}
+  },
+  "bazaar": {
+    "base_price_coin_per_100": {"harvest": 100, "lumber": 100, "ore": 130, "insight": 160},
+    "spread": 0.30,
+    "trade_lot": 100,
+    "price_step_per_lot": 0.04,
+    "drift_back_per_min": 0.10,
+    "min_mult": 0.30,
+    "max_mult": 3.50,
+    "arabs_spread_mult": 0.6,
+    "banking_spread_mult": 0.75,
+    "merchant_exchange_spread_mult": 0.7
+  },
+  "trade_carts": {
+    "per_non_capital_settlement": 1,
+    "coin_per_trip_per_100m": 22,
+    "speed_m_s": 3.5,
+    "kings_road_coin_mult": 1.25,
+    "great_railway_speed_mult": 2.0
+  },
+  "general": {
+    "unlock_age": 2,
+    "max_per_player": 1,
+    "aura_radius_m": 14,
+    "aura_attack_bonus": 0.10,
+    "aura_attrition_mult": 0.5,
+    "can_capture": false
+  },
+  "camera": {
+    "pitch_deg": 48,
+    "fov_deg": 38,
+    "zoom_min_m": 22,
+    "zoom_max_m": 85,
+    "zoom_default_m": 40,
+    "pan_speed_default": 1.0,
+    "edge_margin_m": 6
+  },
+  "input": {
+    "tap_max_move_px": 22,
+    "tap_max_time_s": 0.35,
+    "double_tap_max_interval_s": 0.32,
+    "double_tap_max_distance_px": 60,
+    "long_press_time_s": 0.5
+  }
+}

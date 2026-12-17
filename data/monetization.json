@@ -1,0 +1,26 @@
+{
+  "_comment": "Brief section 19. One non-consumable product.",
+  "product_id": "full_game_unlock",
+  "price_usd": 3.99,
+  "free": {
+    "ages": ["dawn", "bronze"],
+    "nations": ["romans", "arabs", "chinese"],
+    "max_ai": 1,
+    "difficulties": ["easy", "normal"],
+    "map_types": ["continent", "riverlands"],
+    "map_sizes": ["small", "medium"],
+    "manual_save_slots": 1,
+    "iron_will": false
+  },
+  "unlocked": {
+    "max_ai": 3,
+    "manual_save_slots": -1
+  },
+  "unlock_screen": {
+    "headline": "Become an Iron Nation",
+    "body": "Unlock all 5 ages, all 10 nations, up to 3 rivals and every map. One-time purchase • No ads • No subscriptions. Ever.",
+    "buy_button": "Unlock — {price}",
+    "decline_button": "Not now"
+  },
+  "max_unprompted_per_session": 1
+}
