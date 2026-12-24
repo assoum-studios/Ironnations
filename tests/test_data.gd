@@ -228,7 +228,7 @@ func test_starting_resources() -> void:
 	# Standard covers 1 Field + 1 Sawpit + 2 workers + the Archive.
 	var need_l: int = int(DataDB.building("field").cost.lumber) + int(DataDB.building("sawpit").cost.lumber) + int(DataDB.building("archive").cost.lumber)
 	var need_h: int = 2 * int(DataDB.support_unit("worker").cost.harvest)
-	var need_c: int = int(DataDB.building("archive").cost.coin)
+	var need_c: int = int(DataDB.building("archive").cost.get("coin", 0))
 	check(std.lumber >= need_l, "standard lumber covers Field+Sawpit+Archive")
 	check(std.harvest >= need_h, "standard harvest covers 2 workers")
 	check(std.coin >= need_c, "standard coin covers Archive")

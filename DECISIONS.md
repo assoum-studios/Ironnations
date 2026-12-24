@@ -20,3 +20,14 @@
 - **INTERNET permission off** in M1; the Play Billing plugin (milestone for monetization) merges its own.
 - **Cold import:** a fresh clone logs bogus theme/font load errors on the very first import; `tools/check.sh` runs a warm-up import and checks the second.
 - **Free packs:** OpenGameArt (Quaternius, CC0) is reachable from the cloud session; kenney.nl is not. `tools/fetch_assets.py` + `tools/asset_sources.json` fetch both (Kenney via the fetch-assets workflow). Only glTF/textures/licences are kept, in `assets/thirdparty/<pack>/`.
+
+## Milestone 2
+- **Bazaar brought forward** into M2 (economy needed a coin sink/source); prices drift 0.25 toward base.
+- **One gathering building per resource node**; workers gather without carrying (brief no-carry).
+- **Settlements** must sit inside own border edge band; buildings keep a gap so workers can walk around.
+- **Scholar Hall** is minimal in M2 (trains Scholars for Insight); full role later.
+- **Pacing** slower than the brief targets; left for the M9 balance pass rather than hacking costs now.
+- **Building art:** Quaternius Medieval Village pieces (CC0) assembled per age and merged with SurfaceTool; only a 34-piece subset ships (`assets/models/kit`, 512 px textures); the full pack stays out of git.
+- **Workers** are procedural low-poly until M3 brings animated Quaternius characters.
+- **Demolish** asks for confirmation and refunds 50 %; cancelling an unfinished building refunds 100 %. The Capital cannot be demolished.
+- **Opponents** run the scripted EconomyBot until the real AI milestone.

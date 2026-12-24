@@ -1,9 +1,28 @@
 # Iron Nations — Progress
 
-## Status: Milestone 1 (Foundation) — COMPLETE (24 Dec 2026), waiting for owner's "continue" to start milestone 2
-Branch: `claude/lucid-mccarthy-h7jtyf` (based on `claude/admiring-wright-yutq9w`). No CI run or APK build yet: owner must say "start".
+## Status: Milestone 2 (Economy core) — COMPLETE (24 Dec 2026). Next: milestone 3.
+Branch: `claude/wonderful-pascal-123kdo` (based on `claude/lucid-mccarthy-h7jtyf`). Still no CI run or APK build: owner must say "start".
 
-## Done in milestone 1
+## Done in milestone 2
+- Deterministic economy simulation at 10 Hz, pure data (`scripts/sim/`): GameState (buildings, workers, borders, placement, construction, auto-repair, demolish/cancel refunds, gathering with worker slots and per-age rate caps, population + Settlement limits, researches, age advance cost + 60 s), PlayerState, Market (Bazaar prices), EconomyBot (scripted economy player used by tests and by the AI-free opponents for now).
+- Buildings: Settlement/Capital, Field, Sawpit, Mineshaft, Mill, Timber Yard, Forge, Archive, Bazaar, Scholar Hall. 9 researches Dawn–Crowns.
+- 3D building models per type and age built from the Quaternius Medieval Village kit (`assets/models/kit`, 3.7 MB, 512 px textures), merged into one mesh each (`scripts/view/building_models.gd`). Dawn = timber + straw, Bronze = plaster + red tiles, Crowns = brick + slate, 2 floors. Preview: `tools/building_gallery.tscn`.
+- Match view (`scripts/view/match_view.gd`): buildings rise out of the ground with scaffolding and % label, pop when done, dust on demolish; mill sails, forge smoke/glow; animated low-poly workers with tools (MultiMesh); glowing border lines per player; selection rings, rally flag, green/red placement ghost.
+- HUD (`scripts/ui/match_hud.gd`, `minimap.gd`): resource chips with income/cap bars (orange when capped, tap for detail), population, age + advance bar, speed 1×/2×/3×, pause, idle-worker button, minimap (tap/drag to move camera), selection panel with command cards, build menu with rendered building thumbnails and costs/locks, Archive research/advance cards, Bazaar market popup, train queue (tap to cancel), demolish confirm, placement ✓/✗, toasts, age-up banner. Icons drawn by `tools/make_icons.py`.
+- Controls (`scripts/world/world.gd`): tap select/order, double tap = all workers on screen, long-press drag = box select, drag ghost to place, Android back cancels.
+- Tests: `tests/test_economy.gd` (rules + scripted run reaching Crowns). `tools/check.sh`: 40 tests / 1546 checks, headless scenes clean — PASSED.
+- Debug flags for world scene: `--autoplay` (bot plays you), `--warp=<s>` (pre-simulate), `--select=<type>|workers`, `--buildmenu`, `--market` (screenshots via `tools/shoot.sh`, set `GODOT`).
+
+## Not yet verified (needs owner's "start")
+- Android workflow never run; no APK on a phone yet. Touch feel only tested with mouse/screenshots, not on a real device.
+- Performance on a phone (MultiMesh workers, merged buildings, border lines) not measured.
+- Pacing is slower than the brief target: scripted run Bronze 11.5 min, Crowns 18.9 min, all 9 researches 33.7 min (target ~6/13). Balance pass planned in M9.
+
+## Next: milestone 3 — see brief section 22
+- Replace procedural workers with Quaternius animated characters (fetch with `tools/fetch_assets.py`; full village pack is gitignored, kit subset via `tools/make_kit.py`).
+- Godot for local tests: download `Godot_v4.8-stable_linux.x86_64.zip` from GitHub releases into the scratchpad.
+
+## Milestone 1 (Foundation) — summary
 - Godot 4.8 stable project (Mobile renderer, landscape, 2400×1080 base), autoloads DataDB / Settings / GameLog.
 - All brief rules and numbers in `data/*.json` (ages, resources, balance, researches, buildings, units, nations, monuments, maps, ui, ai, monetization).
 - Owner assets imported: `assets/brand`, `assets/art/*`, references in `docs/reference` (all 55 files verified).
@@ -18,16 +37,6 @@ Branch: `claude/lucid-mccarthy-h7jtyf` (based on `claude/admiring-wright-yutq9w`
 - Upload keystore generated in the session scratchpad and handed to the owner (NOT in repo). Secrets: IRON_KEYSTORE_BASE64, IRON_KEYSTORE_PASSWORD, IRON_KEY_ALIAS. If the owner lost it before adding the secrets, regenerate (see DECISIONS "Signing").
 - `docs/privacy.md` (owner publishes it at assoum-studios.github.io/ironnations/privacy).
 - Tests: `tools/check.sh` (cold + warm import, 29 tests / 1449 checks, headless boot/menu/world). Last run from a clean `.godot`: all pass, no errors or warnings.
-
-## Not yet verified (needs owner's "start")
-- The Android workflow has never run: Godot CLI export, Gradle build, signing and the AAB step are untested. First run may need fixes.
-- fetch-assets workflow never run (Kenney pages scraped by link pattern; may need pattern fixes).
-- No APK installed on a phone yet.
-
-## Next: milestone 2 (Economy core) — see brief section 22
-- Start by running the Android workflow once (if owner says "start") and fix any CI issues.
-- Use `assets/thirdparty/*` models; Quaternius medieval village / fantasy props packs: `python3 tools/fetch_assets.py --max-milestone 2 --source quaternius` (OpenGameArt works from the cloud; ~100 MB downloads, slow — resume with curl -C - if stalled). Remove `assets/thirdparty/*` from the preset exclude_filter once a pack is used.
-- Godot for local tests: download `Godot_v4.8-stable_linux.x86_64.zip` from GitHub releases into the scratchpad.
 
 ## Known issues
 - Nature still uses procedural low-poly meshes: the Quaternius nature models are textured and heavy (trees 250–800 KB each) and the decor material is vertex-colour based; swap selectively (loader picks up `assets/models/decor/<kind>.glb`) with a perf check on Low quality.

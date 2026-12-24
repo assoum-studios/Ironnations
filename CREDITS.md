@@ -11,3 +11,4 @@
 | Godot Engine 4.8 | https://godotengine.org | MIT |
 
 No CC-BY items yet.
+| Medieval Village MegaKit (subset in `assets/models/kit`) | Quaternius, https://opengameart.org/content/medieval-village-megakit | CC0 |
