@@ -44,6 +44,8 @@ def extract(pack, data, page_html):
         raise RuntimeError("licence of %s not confirmed as %s" % (pack["name"], pack["license"]))
     hint = pack.get("subdir_hint", "")
     keep = tuple("." + e for e in pack["keep"])
+    drop = tuple(d.lower() for d in pack.get("drop", []))
+    names = [n for n in names if not any(d in n.lower() for d in drop)]
     chosen = [n for n in names if n.lower().endswith(keep) and (not hint or ("/%s/" % hint.lower()) in ("/" + n.lower()))]
     if not chosen:  # zip without the expected folder: keep every matching file
         chosen = [n for n in names if n.lower().endswith(keep)]

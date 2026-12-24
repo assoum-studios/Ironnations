@@ -14,3 +14,9 @@
 - **Simulation:** fixed 10 Hz game simulation planned (balance.json), physics 30 Hz.
 - **Headless audio:** sounds are not played when running headless (tests/CI).
 - **Welcome dialog "Yes"** stores `tutorial_requested`; the tutorial itself is milestone 7.
+- **Signing:** one password for keystore and key (Godot uses a single release password); 3 secrets: IRON_KEYSTORE_BASE64, IRON_KEYSTORE_PASSWORD, IRON_KEY_ALIAS. Missing secrets → throwaway debug key, artifact name ends in `debug-key`.
+- **CI is manual only** (`workflow_dispatch`), so pushes never start Actions. GitHub shows "Run workflow" only once the workflow file is on the default branch.
+- **One export preset**: CI switches APK/AAB (`gradle_build/export_format`) and sets `version/code` = run number with sed on the CI checkout.
+- **INTERNET permission off** in M1; the Play Billing plugin (milestone for monetization) merges its own.
+- **Cold import:** a fresh clone logs bogus theme/font load errors on the very first import; `tools/check.sh` runs a warm-up import and checks the second.
+- **Free packs:** OpenGameArt (Quaternius, CC0) is reachable from the cloud session; kenney.nl is not. `tools/fetch_assets.py` + `tools/asset_sources.json` fetch both (Kenney via the fetch-assets workflow). Only glTF/textures/licences are kept, in `assets/thirdparty/<pack>/`.

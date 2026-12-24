@@ -7,6 +7,7 @@
 | Oswald font | https://github.com/google/fonts/tree/main/ofl/oswald | SIL Open Font License 1.1 (`assets/fonts/Oswald-OFL.txt`) |
 | Forge clang, drum, sparks, UI click | Synthesized by the studio (`tools/make_sfx.py`) | Original |
 | Low-poly trees, rocks, plants | Built in code (`scripts/world/decor_meshes.gd`) | Original |
+| Stylized Nature MegaKit (`assets/thirdparty/quaternius_stylized_nature`) | Quaternius, https://opengameart.org/content/stylized-nature-megakit | CC0 (licence file kept) |
 | Godot Engine 4.8 | https://godotengine.org | MIT |
 
 No CC-BY items yet.
