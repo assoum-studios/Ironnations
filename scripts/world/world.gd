@@ -1,14 +1,33 @@
 extends Node3D
-## Milestone 1 world: generates the map from the match seed, builds terrain,
-## golden-hour lighting and the fixed camera, and wires touch gestures.
+## Match world (milestone 2): generates the map, builds terrain and lighting,
+## starts the economy simulation (GameState) with rival economy bots, draws
+## it (MatchView) and runs the HUD. Also the match controller: selection,
+## orders, placement and camera, all driven by touch gestures.
 
 signal world_ready(gen_ms: int, build_ms: int)
+
+const SPEEDS := [1, 2, 3]
 
 var map: MapData
 var cam: RTSCamera
 var gestures: GestureRecognizer
+var state: GameState
+var view: MatchView
+var hud: MatchHUD
+var bots: Array[EconomyBot] = []
+var pid := 0
+var speed := 1
+var paused := false
+
 var _fps_label: Label
-var _markers := Node3D.new()
+var _sel_units: Array[int] = []
+var _sel_building := -1
+var _armed := ""                  # "", "move", "rally"
+var _placing := ""
+var _place_pos := Vector2.ZERO
+var _drag_ghost := false
+var _box: Panel
+var _idle_cycle := 0
 
 
 func _ready() -> void:
@@ -19,7 +38,21 @@ func _ready() -> void:
 	var t1 := Time.get_ticks_msec()
 	TerrainBuilder.build(map, self, quality)
 	WorldLook.apply(self, quality)
-	_place_start_markers()
+	state = GameState.create(map, cfg)
+	for i in range(1, state.players.size()):
+		bots.append(EconomyBot.new(state, i))
+	# Screenshot/demo runs only: the local player is played by a bot too.
+	if OS.get_cmdline_user_args().has("--autoplay"):
+		bots.append(EconomyBot.new(state, pid))
+		for a in OS.get_cmdline_user_args():
+			if a.begins_with("--warp="):
+				for k in int(float(a.substr(7)) / state.tick_dt):
+					state.advance(state.tick_dt)
+					for b in bots:
+						b.update(state.tick_dt)
+	view = MatchView.new()
+	add_child(view)
+	view.setup(state, pid)
 	var t2 := Time.get_ticks_msec()
 	GameLog.info("Map %s/%s seed %d: generated in %d ms, built in %d ms, %d decorations" % [cfg.map_type, cfg.map_size, cfg.seed_value, t1 - t0, t2 - t1, map.decorations.size()])
 
@@ -35,84 +68,414 @@ func _ready() -> void:
 	gestures = GestureRecognizer.new()
 	gestures.name = "Gestures"
 	add_child(gestures)
-	gestures.dragged.connect(func(a: Vector2, b: Vector2) -> void: cam.pan_screen(a, b))
+	gestures.drag_started.connect(_on_drag_started)
+	gestures.dragged.connect(_on_dragged)
+	gestures.drag_ended.connect(func(_p: Vector2) -> void: _drag_ghost = false)
 	gestures.pinched.connect(func(f: float, _c: Vector2) -> void: cam.zoom_by(f))
 	gestures.tapped.connect(_on_tap)
+	gestures.double_tapped.connect(_on_double_tap)
+	gestures.long_press_dragged.connect(_on_box_drag)
+	gestures.long_press_released.connect(_on_box_release)
 
 	_make_overlay()
+	_apply_debug_args()
 	world_ready.emit(t1 - t0, t2 - t1)
 
 
-func _place_start_markers() -> void:
-	# Temporary Capital-site flags (Settlements arrive in milestone 2).
-	_markers.name = "StartMarkers"
-	add_child(_markers)
-	var colors: Array = DataDB.player_colors()
-	for i in map.starts.size():
-		var s := map.starts[i]
-		var y := map.height_at(s)
-		var pole := MeshInstance3D.new()
-		var cyl := CylinderMesh.new()
-		cyl.top_radius = 0.12
-		cyl.bottom_radius = 0.15
-		cyl.height = 6.0
-		pole.mesh = cyl
-		pole.position = Vector3(s.x, y + 3.0, s.y)
-		var pm := StandardMaterial3D.new()
-		pm.albedo_color = Color("#6b4a2f")
-		pole.material_override = pm
-		_markers.add_child(pole)
-		var flag := MeshInstance3D.new()
-		var box := BoxMesh.new()
-		box.size = Vector3(2.2, 1.4, 0.06)
-		flag.mesh = box
-		flag.position = Vector3(s.x + 1.15, y + 5.2, s.y)
-		var fm := StandardMaterial3D.new()
-		fm.albedo_color = Color(colors[i % colors.size()].hex)
-		flag.material_override = fm
-		_markers.add_child(flag)
-
-
-func _on_tap(screen_pos: Vector2) -> void:
-	var p: Variant = cam.screen_to_ground(screen_pos)
-	if p == null:
-		return
-	var ring := MeshInstance3D.new()
-	var torus := TorusMesh.new()
-	torus.inner_radius = 0.9
-	torus.outer_radius = 1.2
-	ring.mesh = torus
-	var mat := StandardMaterial3D.new()
-	mat.albedo_color = DataDB.color("molten_orange")
-	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	ring.material_override = mat
-	var g: Vector3 = p
-	ring.position = Vector3(g.x, map.height_at(Vector2(g.x, g.z)) + 0.15, g.z)
-	add_child(ring)
-	var tw := create_tween()
-	tw.tween_property(mat, "albedo_color:a", 0.0, 0.6)
-	tw.tween_callback(ring.queue_free)
+## Screenshot helpers: --select=<building type>|workers  --buildmenu
+func _apply_debug_args() -> void:
+	for a in OS.get_cmdline_user_args():
+		if a == "--select=workers":
+			var ids: Array[int] = []
+			for u in state.units_of(pid, "worker"):
+				ids.append(u.id)
+			select_units(ids)
+		elif a.begins_with("--select="):
+			var list := state.buildings_of(pid, a.substr(9))
+			if not list.is_empty():
+				select_building(list[0].id)
+				cam.focus_on(list[0].pos)
+		elif a == "--buildmenu":
+			hud.set("_mode", "build")
+		elif a == "--market":
+			hud.open_market()
 
 
 func _make_overlay() -> void:
 	var layer := CanvasLayer.new()
 	layer.name = "Overlay"
 	add_child(layer)
+	hud = MatchHUD.new()
+	layer.add_child(hud)
+	hud.setup(self, state, pid)
+	_box = Panel.new()
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(0.55, 1.0, 0.55, 0.12)
+	sb.border_color = Color(0.6, 1.0, 0.6, 0.9)
+	sb.set_border_width_all(3)
+	_box.add_theme_stylebox_override("panel", sb)
+	_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_box.visible = false
+	layer.add_child(_box)
 	_fps_label = Label.new()
-	_fps_label.position = Vector2(24, 24)
+	_fps_label.position = Vector2(30, 124)
 	_fps_label.add_theme_font_size_override("font_size", 28)
 	_fps_label.visible = bool(Settings.get_value("show_fps"))
 	layer.add_child(_fps_label)
 
 
-func _process(_delta: float) -> void:
+# --- Controller API used by the HUD ------------------------------------------------
+
+func selected_units() -> Array[int]:
+	return _sel_units
+
+
+func selected_building() -> int:
+	return _sel_building
+
+
+func is_placing() -> bool:
+	return _placing != ""
+
+
+func cycle_speed() -> void:
+	speed = SPEEDS[(SPEEDS.find(speed) + 1) % SPEEDS.size()]
+
+
+func toggle_pause() -> void:
+	paused = not paused
+	hud.toast("Paused" if paused else "Resumed")
+
+
+func focus_camera(p: Vector2) -> void:
+	cam.focus_on(p)
+
+
+func view_corners() -> Array:
+	var vs := get_viewport().get_visible_rect().size
+	var out: Array = []
+	for s: Vector2 in [Vector2(0, 0), Vector2(vs.x, 0), vs, Vector2(0, vs.y)]:
+		var g := ground_at_screen(s)
+		if g == Vector2.INF:
+			return []
+		out.append(g)
+	return out
+
+
+func select_units(ids: Array[int]) -> void:
+	_sel_units = ids
+	_sel_building = -1
+	_armed = ""
+	_sync_view()
+
+
+func select_building(bid: int) -> void:
+	_sel_units = []
+	_sel_building = bid
+	_armed = ""
+	_sync_view()
+
+
+func clear_selection() -> void:
+	_sel_units = []
+	_sel_building = -1
+	_armed = ""
+	_sync_view()
+
+
+func _sync_view() -> void:
+	view.selected_units = _sel_units
+	view.selected_building = _sel_building
+
+
+func select_next_idle() -> void:
+	var idle := state.idle_workers(pid)
+	if idle.is_empty():
+		hud.toast("No idle workers")
+		return
+	_idle_cycle = (_idle_cycle + 1) % idle.size()
+	var u := idle[_idle_cycle]
+	select_units([u.id] as Array[int])
+	cam.focus_on(u.pos)
+
+
+func gather_selected() -> void:
+	var sent := 0
+	for uid in _sel_units:
+		var u := state.get_unit(uid)
+		if u == null:
+			continue
+		var best: SimBuilding = null
+		var best_d := INF
+		for b in state.buildings_of(pid):
+			if b.complete and GameState.GATHER_TYPES.has(b.type) and (state.free_slots(b) > 0 or b.id == u.task_id):
+				var d := b.pos.distance_to(u.pos)
+				if d < best_d:
+					best_d = d
+					best = b
+		if best != null and (u.task_id == best.id or state.order_work(uid, best.id)):
+			sent += 1
+	if sent == 0:
+		hud.toast("No free work spots: build a Field, Sawpit or Mineshaft", Color("#ff9c84"))
+	else:
+		_order_fx_at_units(Color("#ffb347"))
+
+
+func arm_move() -> void:
+	_armed = "move"
+
+
+func arm_rally() -> void:
+	_armed = "rally"
+
+
+func add_worker_to(bid: int) -> void:
+	var b := state.get_building(bid)
+	if b == null:
+		return
+	var best: SimUnit = null
+	var best_d := INF
+	for u in state.units_of(pid, "worker"):
+		var score := u.pos.distance_to(b.pos) + (0.0 if u.state == SimUnit.State.IDLE else 1000.0)
+		if u.task_id != bid and score < best_d:
+			best_d = score
+			best = u
+	if best == null or not state.order_work(best.id, bid):
+		hud.toast("No worker available", Color("#ff9c84"))
+
+
+func begin_placement(type: String) -> void:
+	_placing = type
+	var spot := EconomyBot.new(state, pid).find_spot(type)
+	if spot == Vector2.INF:
+		spot = ground_at_screen(get_viewport().get_visible_rect().size * 0.5)
+	if spot == Vector2.INF:
+		spot = state.capital_of(pid).pos + Vector2(12, 8)
+	_place_pos = spot
+	cam.focus_on(spot)
+
+
+func cancel_placement() -> void:
+	_placing = ""
+	view.hide_ghost()
+	hud.hide_placement()
+
+
+func confirm_placement() -> void:
+	var builders: Array = []
+	for uid in _sel_units:
+		builders.append(uid)
+	if builders.is_empty():
+		var near: Array[SimUnit] = state.idle_workers(pid)
+		if near.is_empty():
+			near = state.units_of(pid, "worker")
+		near.sort_custom(func(a: SimUnit, b: SimUnit) -> bool: return a.pos.distance_squared_to(_place_pos) < b.pos.distance_squared_to(_place_pos))
+		for i in mini(2, near.size()):
+			builders.append(near[i].id)
+	var r := state.place_building(pid, _placing, _place_pos, builders)
+	if not r.ok:
+		hud.toast(r.reason, Color("#ff9c84"))
+		return
+	_ring(_place_pos, Color("#ffb347"), 1.6)
+	cancel_placement()
+
+
+# --- Input -------------------------------------------------------------------------
+
+## Ground point under a screen position, following the terrain height.
+func ground_at_screen(screen: Vector2) -> Vector2:
+	if cam == null or cam.camera == null:
+		return Vector2.INF
+	var origin := cam.camera.project_ray_origin(screen)
+	var dir := cam.camera.project_ray_normal(screen)
+	var h := cam.position.y
+	var hit: Variant = null
+	for i in 4:
+		hit = Plane(Vector3.UP, h).intersects_ray(origin, dir)
+		if hit == null:
+			return Vector2.INF
+		var g: Vector3 = hit
+		h = maxf(map.height_at(Vector2(g.x, g.z)), 0.0)
+	var gp: Vector3 = hit
+	return Vector2(gp.x, gp.z)
+
+
+func _screen_of(p: Vector2, y_off := 0.0) -> Vector2:
+	return cam.camera.unproject_position(Vector3(p.x, map.height_at(p) + y_off, p.y))
+
+
+func _unit_at_screen(s: Vector2) -> SimUnit:
+	var best: SimUnit = null
+	var best_d := 70.0
+	for u in state.units:
+		if u.type != "worker":
+			continue
+		var d := _screen_of(view.display_pos(u.id), 1.0).distance_to(s)
+		if d < best_d:
+			best_d = d
+			best = u
+	return best
+
+
+func _building_at_screen(s: Vector2, g: Vector2) -> SimBuilding:
+	var b := state.building_at(g) if g != Vector2.INF else null
+	if b != null:
+		return b
+	var best_d := INF
+	for c in state.buildings:
+		var centre := _screen_of(c.pos, 2.5)
+		var edge := _screen_of(c.pos + Vector2(c.footprint * 0.5, 0), 2.5)
+		var r := maxf(centre.distance_to(edge), 40.0)
+		var d := centre.distance_to(s)
+		if d < r and d < best_d:
+			best_d = d
+			b = c
+	return b
+
+
+func _on_tap(s: Vector2) -> void:
+	var g := ground_at_screen(s)
+	if _placing != "":
+		if g != Vector2.INF:
+			_place_pos = g
+		return
+	if _armed == "move" and g != Vector2.INF:
+		state.order_move(_sel_units, g)
+		_ring(g, Color("#7ee08a"))
+		_armed = ""
+		return
+	if _armed == "rally" and g != Vector2.INF:
+		state.set_rally(_sel_building, g)
+		_ring(g, IronTheme.GOLD)
+		hud.toast("Rally point set")
+		_armed = ""
+		return
+	var u := _unit_at_screen(s)
+	if u != null and u.owner == pid:
+		select_units([u.id] as Array[int])
+		return
+	var b := _building_at_screen(s, g)
+	if not _sel_units.is_empty():
+		var orderable := b != null and b.owner == pid and (not b.complete or GameState.GATHER_TYPES.has(b.type))
+		if b == null or orderable:
+			if g == Vector2.INF:
+				return
+			var kind := state.order_at(_sel_units, b.pos if b != null else g)
+			_ring(b.pos if b != null else g, Color("#7ee08a") if kind == "move" else Color("#ffb347"), b.footprint * 0.6 if b != null else 1.0)
+			return
+	if b != null:
+		select_building(b.id)
+		return
+	clear_selection()
+
+
+func _on_double_tap(s: Vector2) -> void:
+	if _placing != "":
+		return
+	var u := _unit_at_screen(s)
+	if u == null or u.owner != pid:
+		_on_tap(s)
+		return
+	# every own worker on screen
+	var vs := get_viewport().get_visible_rect()
+	var ids: Array[int] = []
+	for w in state.units_of(pid, "worker"):
+		if vs.has_point(_screen_of(view.display_pos(w.id), 1.0)):
+			ids.append(w.id)
+	select_units(ids)
+
+
+func _on_box_drag(a: Vector2, b: Vector2) -> void:
+	if _placing != "":
+		return
+	var r := Rect2(a, Vector2.ZERO).expand(b)
+	_box.position = r.position
+	_box.size = r.size
+	_box.visible = true
+
+
+func _on_box_release(a: Vector2, b: Vector2) -> void:
+	_box.visible = false
+	if _placing != "":
+		return
+	var r := Rect2(a, Vector2.ZERO).expand(b).grow(20)
+	var ids: Array[int] = []
+	for w in state.units_of(pid, "worker"):
+		if r.has_point(_screen_of(view.display_pos(w.id), 1.0)):
+			ids.append(w.id)
+	if not ids.is_empty():
+		select_units(ids)
+
+
+func _on_drag_started(s: Vector2) -> void:
+	_drag_ghost = _placing != "" and _screen_of(_place_pos, 1.0).distance_to(s) < 190.0
+
+
+func _on_dragged(a: Vector2, b: Vector2) -> void:
+	if _drag_ghost:
+		var g := ground_at_screen(b + Vector2(0, -40))
+		if g != Vector2.INF:
+			_place_pos = state.map_clamp(g)
+		return
+	cam.pan_screen(a, b)
+
+
+func _order_fx_at_units(c: Color) -> void:
+	for uid in _sel_units:
+		var u := state.get_unit(uid)
+		if u != null and u.task_id >= 0:
+			var b := state.get_building(u.task_id)
+			if b != null:
+				_ring(b.pos, c, b.footprint * 0.6)
+				return
+
+
+func _ring(p: Vector2, c: Color, size := 1.0) -> void:
+	var ring := MeshInstance3D.new()
+	var torus := TorusMesh.new()
+	torus.inner_radius = 0.9 * size
+	torus.outer_radius = 1.2 * size
+	ring.mesh = torus
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = c
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	ring.material_override = mat
+	ring.position = Vector3(p.x, map.height_at(p) + 0.15, p.y)
+	add_child(ring)
+	var tw := create_tween()
+	tw.set_parallel(true)
+	tw.tween_property(mat, "albedo_color:a", 0.0, 0.6)
+	tw.tween_property(ring, "scale", Vector3(1.5, 1, 1.5), 0.6)
+	tw.chain().tween_callback(ring.queue_free)
+
+
+# --- Frame -------------------------------------------------------------------------
+
+func _process(delta: float) -> void:
+	if not paused and state != null:
+		var dt := minf(delta, 0.1) * speed
+		state.advance(dt)
+		for b in bots:
+			b.update(dt)
+	# drop selections of things that no longer exist
+	if _sel_building >= 0 and state.get_building(_sel_building) == null:
+		clear_selection()
+	if _placing != "":
+		var err := state.placement_error(pid, _placing, _place_pos)
+		view.show_ghost(_placing, _place_pos, err == "")
+		hud.show_placement(_screen_of(_place_pos), err == "", err, _placing)
 	if _fps_label.visible:
 		_fps_label.text = "FPS %d" % Engine.get_frames_per_second()
 
 
 func _notification(what: int) -> void:
-	# Android back: never exits by accident (brief 20.2). Until the pause
-	# menu exists (milestone 6) it returns to the main menu.
+	# Android back: never exits by accident (brief 20.2). It first backs out
+	# of placement or the selection; the pause menu arrives in milestone 6.
 	if what == NOTIFICATION_WM_GO_BACK_REQUEST:
-		get_tree().change_scene_to_file("res://scenes/menu/main_menu.tscn")
+		if _placing != "":
+			cancel_placement()
+		elif not _sel_units.is_empty() or _sel_building >= 0:
+			clear_selection()
+		else:
+			get_tree().change_scene_to_file("res://scenes/menu/main_menu.tscn")

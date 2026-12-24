@@ -35,6 +35,10 @@ static func model(type: String, age: int, color: Color, capital: bool = false) -
 		"bazaar": _bazaar(b, age)
 		"scholar_hall": _scholar_hall(b, age)
 		_: _house(b, Vector3.ZERO, 4, 4, 1, age, true)
+	# keep roofs inside the footprint so neighbours do not overlap
+	var fit := {"settlement": 0.86, "sawpit": 0.88, "mill": 0.88, "timber_yard": 0.85, "forge": 0.85, "scholar_hall": 0.78, "archive": 0.95}
+	if fit.has(type):
+		b.scale_all(float(fit[type]))
 	var out := {"mesh": b.commit(), "height": b.height, "extras": b.extras}
 	_models[key] = out
 	return out
@@ -373,8 +377,24 @@ class _Builder:
 		for s in mesh.get_surface_count():
 			_tool(DecorMeshes.material()).append_from(mesh, s, xf)
 
+	var _scale := 1.0
+
+	func scale_all(f: float) -> void:
+		_scale = f
+		height *= f
+		for e: Dictionary in extras:
+			e.pos = (e.pos as Vector3) * f
+
 	func commit() -> ArrayMesh:
 		var mesh := ArrayMesh.new()
+		if _scale != 1.0:
+			for mat: Material in _groups:
+				var st: SurfaceTool = _groups[mat]
+				var tmp := st.commit()
+				var st2 := SurfaceTool.new()
+				st2.begin(Mesh.PRIMITIVE_TRIANGLES)
+				st2.append_from(tmp, 0, Transform3D(Basis().scaled(Vector3.ONE * _scale), Vector3.ZERO))
+				_groups[mat] = st2
 		for mat: Material in _groups:
 			var st: SurfaceTool = _groups[mat]
 			st.set_material(mat)
