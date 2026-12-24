@@ -12,6 +12,10 @@ mkdir -p "$LOG_DIR"
 fail=0
 
 echo "== Import"
+# A fresh clone has no .godot cache: the first pass imports fonts after the
+# theme that references them and logs bogus load errors. Run a warm-up pass,
+# then check the second pass, which must be clean.
+timeout 600 "$GODOT" --headless --path . --import > "$LOG_DIR/import_cold.log" 2>&1
 timeout 600 "$GODOT" --headless --path . --import > "$LOG_DIR/import.log" 2>&1
 if grep -E "SCRIPT ERROR|^ERROR|Parse Error|WARNING" "$LOG_DIR/import.log"; then
   echo "!! import produced errors or warnings"; fail=1

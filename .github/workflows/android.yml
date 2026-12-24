@@ -1,0 +1,143 @@
+# Iron Nations Android pipeline (brief 2, 21, 22 milestone 1).
+# Manual only: run it from the Actions tab ("Run workflow"). It does not run on push.
+# Signing secrets (Settings > Secrets and variables > Actions):
+#   IRON_KEYSTORE_BASE64   base64 of the upload keystore (.jks)
+#   IRON_KEYSTORE_PASSWORD keystore password (also the key password)
+#   IRON_KEY_ALIAS         key alias
+# Without them the APK/AAB are signed with a throwaway debug key (fine for testing,
+# NOT for Google Play).
+name: Android build
+
+on:
+  workflow_dispatch:
+    inputs:
+      aab:
+        description: "Also build the Play Store AAB"
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  GODOT_VERSION: "4.8"
+  GODOT_RELEASE: "stable"
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Android SDK packages
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platform-tools" "platforms;android-36" "build-tools;36.1.0"
+
+      - name: Cache Godot
+        id: cache-godot
+        uses: actions/cache@v4
+        with:
+          path: ~/godot-dl
+          key: godot-${{ env.GODOT_VERSION }}-${{ env.GODOT_RELEASE }}
+
+      - name: Download Godot and export templates
+        if: steps.cache-godot.outputs.cache-hit != 'true'
+        run: |
+          base="https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}-${GODOT_RELEASE}"
+          mkdir -p ~/godot-dl && cd ~/godot-dl
+          curl -fsSL -o godot.zip "$base/Godot_v${GODOT_VERSION}-${GODOT_RELEASE}_linux.x86_64.zip"
+          curl -fsSL -o templates.tpz "$base/Godot_v${GODOT_VERSION}-${GODOT_RELEASE}_export_templates.tpz"
+
+      - name: Install Godot
+        run: |
+          cd ~/godot-dl
+          unzip -oq godot.zip
+          sudo install -m 755 "Godot_v${GODOT_VERSION}-${GODOT_RELEASE}_linux.x86_64" /usr/local/bin/godot
+          tdir="$HOME/.local/share/godot/export_templates/${GODOT_VERSION}.${GODOT_RELEASE}"
+          mkdir -p "$tdir" && unzip -oq templates.tpz -d /tmp/tpl && mv /tmp/tpl/templates/* "$tdir/"
+          # Editor settings: where the Android SDK and JDK are.
+          mkdir -p ~/.config/godot
+          for f in editor_settings-4.tres "editor_settings-${GODOT_VERSION}.tres"; do
+            printf '[gd_resource type="EditorSettings" format=3]\n\n[resource]\nexport/android/android_sdk_path = "%s"\nexport/android/java_sdk_path = "%s"\n' \
+              "$ANDROID_HOME" "$JAVA_HOME" > ~/.config/godot/$f
+          done
+
+      - name: Tests (import, unit tests, headless scene runs)
+        run: tools/check.sh godot
+
+      - name: Upload test logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-logs
+          path: build/logs/
+          if-no-files-found: ignore
+
+      - name: Install Android build template
+        run: |
+          godot --headless --path . --install-android-build-template --quit || true
+          test -f android/build/build.gradle || { echo "Android build template missing"; exit 1; }
+
+      - name: Signing key
+        env:
+          KS_B64: ${{ secrets.IRON_KEYSTORE_BASE64 }}
+          KS_PASS: ${{ secrets.IRON_KEYSTORE_PASSWORD }}
+          KS_ALIAS: ${{ secrets.IRON_KEY_ALIAS }}
+        run: |
+          ks="$RUNNER_TEMP/upload.jks"
+          if [ -n "$KS_B64" ] && [ -n "$KS_PASS" ] && [ -n "$KS_ALIAS" ]; then
+            echo "$KS_B64" | base64 -d > "$ks"
+            echo "SIGNING=upload" >> "$GITHUB_ENV"
+          else
+            echo "::warning::Signing secrets missing: using a throwaway debug key (not for Google Play)."
+            KS_PASS="android"; KS_ALIAS="androiddebugkey"
+            keytool -genkeypair -v -keystore "$ks" -storepass "$KS_PASS" -keypass "$KS_PASS" \
+              -alias "$KS_ALIAS" -keyalg RSA -keysize 2048 -validity 10000 \
+              -dname "CN=Android Debug,O=Android,C=US" > /dev/null
+            echo "SIGNING=debug-key" >> "$GITHUB_ENV"
+          fi
+          echo "::add-mask::$KS_PASS"
+          {
+            echo "GODOT_ANDROID_KEYSTORE_RELEASE_PATH=$ks"
+            echo "GODOT_ANDROID_KEYSTORE_RELEASE_USER=$KS_ALIAS"
+            echo "GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD=$KS_PASS"
+          } >> "$GITHUB_ENV"
+
+      - name: Version code = run number
+        run: |
+          sed -i "s/^version\/code=.*/version\/code=${{ github.run_number }}/" export_presets.cfg
+          grep '^version/' export_presets.cfg
+
+      - name: Export APK
+        run: |
+          mkdir -p build/android
+          sed -i 's/^gradle_build\/export_format=.*/gradle_build\/export_format=0/' export_presets.cfg
+          godot --headless --path . --export-release "Android" "build/android/IronNations-${{ github.run_number }}.apk"
+          test -s "build/android/IronNations-${{ github.run_number }}.apk"
+
+      - name: Export AAB
+        if: inputs.aab
+        run: |
+          sed -i 's/^gradle_build\/export_format=.*/gradle_build\/export_format=1/' export_presets.cfg
+          godot --headless --path . --export-release "Android" "build/android/IronNations-${{ github.run_number }}.aab"
+          test -s "build/android/IronNations-${{ github.run_number }}.aab"
+
+      - name: Upload APK/AAB
+        uses: actions/upload-artifact@v4
+        with:
+          name: IronNations-${{ github.run_number }}-${{ env.SIGNING }}
+          path: |
+            build/android/*.apk
+            build/android/*.aab
+          if-no-files-found: error

@@ -1,0 +1,37 @@
+# One-time fetch of the free CC0 model/sound packs (brief 2.1) that the cloud
+# session cannot download (kenney.nl blocks it). Manual only. Commits the files
+# to a new branch "assets/fetch-<run>" for review; nothing is pushed to main.
+name: Fetch free assets
+
+on:
+  workflow_dispatch:
+    inputs:
+      source:
+        description: "kenney, quaternius or all"
+        default: "kenney"
+      max_milestone:
+        description: "Only packs needed up to this milestone"
+        default: "99"
+
+permissions:
+  contents: write
+
+jobs:
+  fetch:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Download packs
+        run: python3 tools/fetch_assets.py --source "${{ inputs.source }}" --max-milestone "${{ inputs.max_milestone }}"
+      - name: Commit to a review branch
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          branch="assets/fetch-${{ github.run_number }}"
+          git checkout -b "$branch"
+          git add assets/thirdparty
+          git diff --cached --quiet && { echo "Nothing new."; exit 0; }
+          git commit -m "Add free CC0 asset packs (${{ inputs.source }})"
+          git push origin "$branch"
+          echo "Pushed $branch: review it, then merge." >> "$GITHUB_STEP_SUMMARY"
