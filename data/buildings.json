@@ -6,7 +6,7 @@
      "hp": 2400, "footprint_m": 9, "capture_rule": "capturable",
      "trains": ["worker", "general"], "functions": ["garrison", "arrows", "coin_tax", "borders", "diplomacy"]},
     {"id": "archive", "name": "Archive", "category": "economy", "age": 0,
-     "limit": {"type": "per_settlement", "max": 1}, "cost": {"lumber": 80, "coin": 40}, "build_time_s": 30,
+     "limit": {"type": "per_settlement", "max": 1}, "cost": {"lumber": 100}, "build_time_s": 30,
      "hp": 900, "footprint_m": 6, "capture_rule": "transfer", "functions": ["research", "age_advance"]},
     {"id": "field", "name": "Field", "category": "economy", "age": 0,
      "limit": {"type": "per_settlement", "max": 5}, "cost": {"lumber": 50}, "build_time_s": 15,

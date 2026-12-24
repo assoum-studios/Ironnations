@@ -178,7 +178,7 @@ static func _place_player_resources(m: MapData, rng: GameRNG, ms: Dictionary, cf
 	var ore_sizes: Array = sizes.ore_deposit
 	# Guaranteed close forest and ore deposit (fair starts).
 	_place_mirrored(m, rng, "forest", cfg.start_forest_distance_m, 9.0, int(forest_sizes[2]))
-	_place_mirrored(m, rng, "ore_deposit", cfg.start_deposit_distance_m, 6.0, int(ore_sizes[1]))
+	_place_mirrored(m, rng, "ore_deposit", cfg.start_deposit_distance_m, 6.0, int(ore_sizes[2]))
 	# The rest of each player's share, farther out but still mirrored.
 	var ring := m.size_m * float(cfg.start_ring_fraction)
 	for _f in int(ms.forests_per_player) - 1:

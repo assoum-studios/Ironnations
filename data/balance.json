@@ -91,7 +91,7 @@
     "spread": 0.30,
     "trade_lot": 100,
     "price_step_per_lot": 0.04,
-    "drift_back_per_min": 0.10,
+    "drift_back_per_min": 0.25,
     "min_mult": 0.30,
     "max_mult": 3.50,
     "arabs_spread_mult": 0.6,

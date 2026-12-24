@@ -7,7 +7,7 @@
     {"id": "ore",     "name": "Ore",     "kind": "metal",     "unlock_age": 1, "base_cap_per_age": [0, 120, 200, 300, 420]},
     {"id": "insight", "name": "Insight", "kind": "knowledge", "unlock_age": 2, "base_cap_per_age": [0, 0, 100, 170, 260]}
   ],
-  "worker_rate_per_min": {"harvest": 8, "lumber": 8, "ore": 7},
+  "worker_rate_per_min": {"harvest": 24, "lumber": 12, "ore": 12},
   "scholar_rate_per_min": 6,
   "settlement_tax_coin_per_min": 12,
   "capital_tax_coin_per_min": 18,
@@ -16,6 +16,6 @@
     "standard": {"harvest": 100, "lumber": 200, "coin": 60, "ore": 0, "insight": 0},
     "low_factor": 0.5,
     "high_factor": 2.0,
-    "_note": "Standard = 1 Field (50 L) + 1 Sawpit (50 L) + 2 Workers (80 H) + Archive (80 L + 40 C), with a little slack. Later starting ages add the unlocked resources (see balance.json)."
+    "_note": "Standard = 1 Field (50 L) + 1 Sawpit (50 L) + 2 Workers (80 H) + Archive (100 L), with a little slack. Later starting ages add the unlocked resources (see balance.json)."
   }
 }
