@@ -43,6 +43,12 @@ def main():
         im = Image.open(os.path.join(SRC, uri))
         im.thumbnail((SIZE, SIZE), Image.LANCZOS)
         im.save(os.path.join(DST, uri), optimize=True)
+    # Age variants of the roof tiles: straw (Dawn huts) and slate (Crowns).
+    from PIL import ImageOps
+    tiles = Image.open(os.path.join(DST, "T_RoundTiles_BaseColor.png")).convert("RGB")
+    grey = ImageOps.grayscale(tiles)
+    ImageOps.colorize(grey, black="#4a3412", white="#f2d58a").save(os.path.join(DST, "T_RoundTiles_Straw.png"), optimize=True)
+    ImageOps.colorize(grey, black="#1e2733", white="#b9c6d6").save(os.path.join(DST, "T_RoundTiles_Slate.png"), optimize=True)
     strip_missing_images(DST)
     shutil.copy(os.path.join(SRC, "SOURCE.txt"), DST)
     lic = os.path.join(SRC, "License_Standard.txt")
