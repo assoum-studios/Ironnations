@@ -65,9 +65,63 @@ def extract(pack, data, page_html):
         os.makedirs(os.path.dirname(target), exist_ok=True)
         with open(target, "wb") as f:
             f.write(z.read(n))
+    strip_missing_images(dest)
     with open(os.path.join(dest, "SOURCE.txt"), "w") as f:
         f.write("%s by %s\nLicence: %s (confirmed)\nPage: %s\n" % (pack["name"], pack["author"], pack["license"], pack["page"]))
     return len(chosen)
+
+
+def strip_missing_images(dest):
+    """Drop material texture slots whose image file was not kept (e.g. the
+    normal maps we skip for mobile), then compact the texture/image lists so
+    Godot imports the glTF files without missing-file errors."""
+    for root, _dirs, files in os.walk(dest):
+        for f in files:
+            if not f.lower().endswith(".gltf"):
+                continue
+            path = os.path.join(root, f)
+            with open(path) as fh:
+                g = json.load(fh)
+            images = g.get("images", [])
+            textures = g.get("textures", [])
+            missing_img = {i for i, im in enumerate(images) if "uri" in im and not os.path.exists(os.path.join(root, urllib.parse.unquote(im["uri"])))}
+            if not missing_img:
+                continue
+            bad_tex = {i for i, t in enumerate(textures) if t.get("source") in missing_img}
+            def clean(obj):
+                if isinstance(obj, dict):
+                    for k in list(obj.keys()):
+                        v = obj[k]
+                        if isinstance(v, dict) and "index" in v and k.lower().endswith("texture") and v["index"] in bad_tex:
+                            del obj[k]
+                        else:
+                            clean(v)
+                elif isinstance(obj, list):
+                    for v in obj:
+                        clean(v)
+            clean(g.get("materials", []))
+            keep_tex = [i for i in range(len(textures)) if i not in bad_tex]
+            tex_map = {old: new for new, old in enumerate(keep_tex)}
+            keep_img = [i for i in range(len(images)) if i not in missing_img]
+            img_map = {old: new for new, old in enumerate(keep_img)}
+            g["textures"] = [dict(textures[i], source=img_map[textures[i]["source"]]) for i in keep_tex]
+            g["images"] = [images[i] for i in keep_img]
+            def remap(obj):
+                if isinstance(obj, dict):
+                    for k, v in obj.items():
+                        if isinstance(v, dict) and "index" in v and k.lower().endswith("texture"):
+                            v["index"] = tex_map[v["index"]]
+                        else:
+                            remap(v)
+                elif isinstance(obj, list):
+                    for v in obj:
+                        remap(v)
+            remap(g.get("materials", []))
+            for key in ("textures", "images"):
+                if not g[key]:
+                    del g[key]
+            with open(path, "w") as fh:
+                json.dump(g, fh, indent=1)
 
 
 def main():
