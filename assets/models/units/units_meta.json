@@ -1,0 +1,305 @@
+{
+	"monk": {
+		"bones": 33,
+		"rows": 142,
+		"clips": {
+			"idle": {
+				"start": 0,
+				"frames": 47,
+				"fps": 15.04,
+				"loop": true
+			},
+			"walk": {
+				"start": 47,
+				"frames": 19,
+				"fps": 15.2,
+				"loop": true
+			},
+			"run": {
+				"start": 66,
+				"frames": 13,
+				"fps": 14.8571428571429,
+				"loop": true
+			},
+			"attack": {
+				"start": 79,
+				"frames": 13,
+				"fps": 15.6,
+				"loop": true
+			},
+			"work": {
+				"start": 92,
+				"frames": 19,
+				"fps": 15.2,
+				"loop": true
+			},
+			"build": {
+				"start": 111,
+				"frames": 13,
+				"fps": 15.6,
+				"loop": true
+			},
+			"death": {
+				"start": 124,
+				"frames": 18,
+				"fps": 14.5714285714286,
+				"loop": false
+			}
+		},
+		"anchors": {
+			"hand_r": [
+				-0.347,
+				0.59,
+				0.061
+			]
+		},
+		"height": 1.75
+	},
+	"warrior": {
+		"bones": 36,
+		"rows": 151,
+		"clips": {
+			"idle": {
+				"start": 0,
+				"frames": 47,
+				"fps": 15.04,
+				"loop": true
+			},
+			"run": {
+				"start": 47,
+				"frames": 13,
+				"fps": 14.8571428571429,
+				"loop": true
+			},
+			"attack": {
+				"start": 60,
+				"frames": 13,
+				"fps": 15.6,
+				"loop": true
+			},
+			"death": {
+				"start": 73,
+				"frames": 18,
+				"fps": 14.5714285714286,
+				"loop": false
+			},
+			"ride": {
+				"start": 91,
+				"frames": 47,
+				"fps": 15.04,
+				"loop": true
+			},
+			"ride_attack": {
+				"start": 138,
+				"frames": 13,
+				"fps": 15.6,
+				"loop": true
+			}
+		},
+		"anchors": {
+			"hand_r": [
+				-0.202,
+				0.736,
+				0.028
+			],
+			"seat": [
+				0.008,
+				0.607,
+				-0.383
+			]
+		},
+		"height": 1.75
+	},
+	"rogue": {
+		"bones": 39,
+		"rows": 111,
+		"clips": {
+			"idle": {
+				"start": 0,
+				"frames": 25,
+				"fps": 15.0,
+				"loop": true
+			},
+			"run": {
+				"start": 25,
+				"frames": 13,
+				"fps": 14.8571428571429,
+				"loop": true
+			},
+			"attack": {
+				"start": 38,
+				"frames": 11,
+				"fps": 14.6666666666667,
+				"loop": true
+			},
+			"death": {
+				"start": 49,
+				"frames": 18,
+				"fps": 14.5714285714286,
+				"loop": false
+			},
+			"ride": {
+				"start": 67,
+				"frames": 25,
+				"fps": 15.0,
+				"loop": true
+			},
+			"ride_attack": {
+				"start": 92,
+				"frames": 19,
+				"fps": 15.2,
+				"loop": true
+			}
+		},
+		"anchors": {
+			"hand_r": [
+				-0.114,
+				0.867,
+				0.523
+			],
+			"seat": [
+				-0.043,
+				0.544,
+				-0.051
+			]
+		},
+		"height": 1.75
+	},
+	"ranger": {
+		"bones": 37,
+		"rows": 106,
+		"clips": {
+			"idle": {
+				"start": 0,
+				"frames": 47,
+				"fps": 15.04,
+				"loop": true
+			},
+			"run": {
+				"start": 47,
+				"frames": 13,
+				"fps": 14.8571428571429,
+				"loop": true
+			},
+			"shoot": {
+				"start": 60,
+				"frames": 9,
+				"fps": 14.4,
+				"loop": true
+			},
+			"attack": {
+				"start": 69,
+				"frames": 19,
+				"fps": 15.2,
+				"loop": true
+			},
+			"death": {
+				"start": 88,
+				"frames": 18,
+				"fps": 14.5714285714286,
+				"loop": false
+			}
+		},
+		"anchors": {
+			"hand_r": [
+				-0.196,
+				0.732,
+				0.313
+			]
+		},
+		"height": 1.75
+	},
+	"cleric": {
+		"bones": 35,
+		"rows": 147,
+		"clips": {
+			"idle": {
+				"start": 0,
+				"frames": 47,
+				"fps": 15.04,
+				"loop": true
+			},
+			"run": {
+				"start": 47,
+				"frames": 13,
+				"fps": 14.8571428571429,
+				"loop": true
+			},
+			"attack": {
+				"start": 60,
+				"frames": 11,
+				"fps": 14.6666666666667,
+				"loop": true
+			},
+			"death": {
+				"start": 71,
+				"frames": 18,
+				"fps": 14.5714285714286,
+				"loop": false
+			},
+			"ride": {
+				"start": 89,
+				"frames": 47,
+				"fps": 15.04,
+				"loop": true
+			},
+			"ride_attack": {
+				"start": 136,
+				"frames": 11,
+				"fps": 14.6666666666667,
+				"loop": true
+			}
+		},
+		"anchors": {
+			"hand_r": [
+				-0.216,
+				0.759,
+				0.333
+			],
+			"seat": [
+				0.0,
+				0.626,
+				-0.09
+			]
+		},
+		"height": 1.8375
+	},
+	"horse": {
+		"bones": 28,
+		"rows": 163,
+		"clips": {
+			"idle": {
+				"start": 0,
+				"frames": 94,
+				"fps": 15.04,
+				"loop": true
+			},
+			"walk": {
+				"start": 94,
+				"frames": 40,
+				"fps": 15.0,
+				"loop": true
+			},
+			"run": {
+				"start": 134,
+				"frames": 13,
+				"fps": 15.6,
+				"loop": true
+			},
+			"death": {
+				"start": 147,
+				"frames": 16,
+				"fps": 13.8461538461538,
+				"loop": false
+			}
+		},
+		"anchors": {
+			"saddle": [
+				-0.009,
+				1.096,
+				-0.866
+			]
+		},
+		"height": 2.05
+	}
+}

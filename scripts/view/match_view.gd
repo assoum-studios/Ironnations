@@ -5,7 +5,6 @@ extends Node3D
 ## city names, selection rings, rally flags and the placement ghost.
 ## Purely visual: it never changes the simulation.
 
-const WORKER_H := 1.9
 
 var state: GameState
 var local_pid := 0
@@ -14,8 +13,7 @@ var selected_building := -1
 
 var _bviews: Dictionary = {}      # building id -> Dictionary
 var _udisp: Dictionary = {}       # unit id -> {pos: Vector2, yaw: float, phase: float}
-var _worker_mm: Array[MultiMeshInstance3D] = []
-var _tool_mm: MultiMeshInstance3D
+var units_view: UnitView
 var _ring_mm: MultiMeshInstance3D
 var _border_node := MeshInstance3D.new()
 var _border_dirty := true
@@ -32,16 +30,9 @@ func setup(s: GameState, pid: int) -> void:
 	state = s
 	local_pid = pid
 	name = "MatchView"
-	for p in state.players:
-		var mmi := MultiMeshInstance3D.new()
-		var mm := MultiMesh.new()
-		mm.transform_format = MultiMesh.TRANSFORM_3D
-		mm.mesh = WorkerMesh.body(p.color)
-		mmi.multimesh = mm
-		mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		add_child(mmi)
-		_worker_mm.append(mmi)
-	_tool_mm = _make_mm(WorkerMesh.tool_mesh())
+	units_view = UnitView.new()
+	add_child(units_view)
+	units_view.setup(state, _udisp, local_pid)
 	_ring_mm = _make_mm(_ring_mesh())
 	_border_node.name = "Borders"
 	_border_node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -312,54 +303,10 @@ func _update_buildings() -> void:
 # --- Workers -------------------------------------------------------------------
 
 func _update_units(dt: float) -> void:
-	var per_player: Array = []
-	for p in state.players:
-		per_player.append([])
-	var tools: Array[Transform3D] = []
-	var rings: Array[Transform3D] = []
-	var k := 1.0 - exp(-dt * 14.0)
-	for u in state.units:
-		if u.type != "worker":
-			continue
-		var d: Dictionary = _udisp.get(u.id, {})
-		if d.is_empty():
-			d = {"pos": u.pos, "yaw": u.heading, "phase": randf() * TAU}
-			_udisp[u.id] = d
-		var prev: Vector2 = d.pos
-		var np: Vector2 = prev.lerp(u.pos, k)
-		var moved := np.distance_to(prev)
-		d.pos = np
-		var face := u.heading
-		if u.state == SimUnit.State.BUILDING or u.state == SimUnit.State.WORKING:
-			var tb := state.get_building(u.task_id)
-			var look: Vector2 = tb.pos if tb != null else np
-			if tb != null and tb.node_index >= 0:
-				look = state.map.nodes[tb.node_index].pos
-			if look.distance_to(np) > 0.3:
-				face = atan2(look.x - np.x, look.y - np.y)
-		d.yaw = lerp_angle(float(d.yaw), face, 0.25)
-		var walking := moved > 0.002
-		d.phase = float(d.phase) + dt * (9.0 if walking else 5.0)
-		var ph: float = d.phase
-		var bob := absf(sin(ph)) * 0.12 if walking else 0.0
-		var lean := 0.0
-		var busy := u.state == SimUnit.State.BUILDING or u.state == SimUnit.State.WORKING
-		if busy:
-			bob = absf(sin(ph)) * 0.05
-			lean = 0.18 + 0.12 * sin(ph)
-		var y := state.map.height_at(np)
-		var basis := Basis(Vector3.UP, float(d.yaw)) * Basis(Vector3.RIGHT, lean)
-		var xf := Transform3D(basis, Vector3(np.x, y + bob, np.y))
-		(per_player[u.owner] as Array).append(xf)
-		# tool: swings while working, rests on the shoulder while walking
-		var swing := (-0.4 + 1.3 * maxf(0.0, sin(ph))) if busy else (0.25 + 0.1 * sin(ph))
-		var tool_xf := xf * Transform3D(Basis(Vector3.RIGHT, -swing), Vector3(0.36, 1.15, 0.05))
-		tools.append(tool_xf)
-		if selected_units.has(u.id):
-			rings.append(Transform3D(Basis().scaled(Vector3(0.75, 1, 0.75)), Vector3(np.x, y + 0.08, np.y)))
-	for i in per_player.size():
-		_fill(_worker_mm[i].multimesh, per_player[i])
-	_fill(_tool_mm.multimesh, tools)
+	var cam := get_viewport().get_camera_3d()
+	if cam != null:
+		units_view.far = cam.global_position.y > 70.0
+	var rings: Array[Transform3D] = units_view.update(dt, selected_units)
 	var sb := state.get_building(selected_building) if selected_building >= 0 else null
 	if sb != null:
 		var v: Dictionary = _bviews.get(sb.id, {})

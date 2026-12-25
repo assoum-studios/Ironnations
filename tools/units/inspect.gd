@@ -1,6 +1,6 @@
 extends SceneTree
 func _init() -> void:
-	for f in ["res://assets/thirdparty/_src/rpg/Warrior.fbx", "res://assets/thirdparty/_src/rpg/Ranger.fbx", "res://assets/thirdparty/_src/farm/Horse.fbx", "res://assets/thirdparty/_src/rpg/Warrior_Sword.fbx"]:
+	for f in ["res://assets/thirdparty/_src/rpg/Warrior.fbx", "res://assets/thirdparty/_src/rpg/Monk.fbx", "res://assets/thirdparty/_src/rpg/Ranger.fbx", "res://assets/thirdparty/_src/rpg/Cleric.fbx", "res://assets/thirdparty/_src/rpg/Rogue.fbx", "res://assets/thirdparty/_src/farm/Horse.fbx"]:
 		var ps: PackedScene = load(f)
 		if ps == null:
 			print("LOAD FAIL ", f); continue

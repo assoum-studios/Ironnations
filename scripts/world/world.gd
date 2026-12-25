@@ -50,6 +50,9 @@ func _ready() -> void:
 					state.advance(state.tick_dt)
 					for b in bots:
 						b.update(state.tick_dt)
+	# Screenshot/demo runs only: a battle in front of the Capital.
+	if OS.get_cmdline_user_args().has("--battle"):
+		_demo_battle()
 	view = MatchView.new()
 	add_child(view)
 	view.setup(state, pid)
@@ -479,3 +482,22 @@ func _notification(what: int) -> void:
 			clear_selection()
 		else:
 			get_tree().change_scene_to_file("res://scenes/menu/main_menu.tscn")
+
+
+func _demo_battle() -> void:
+	var cap := state.capital_of(pid)
+	var fwd := Vector2(0, 1)
+	var c := state.nav.nearest_free(cap.pos + Vector2(16, -2), pid)
+	var side := Vector2(-fwd.y, fwd.x)
+	for p in state.players:
+		p.age = 2
+		state._refresh_units(p.id)
+	var mix := ["spear", "line_infantry", "ranged", "light_cavalry", "heavy_cavalry", "ranged", "spear", "line_infantry"]
+	for i in 24:
+		var t: String = mix[i % mix.size()]
+		var off := side * (float(i % 8) - 3.5) * 1.5
+		var row := float(i / 8) * 1.8
+		state._spawn_unit(pid, t, c - fwd * (5.0 + row) + off).stance = "aggressive"
+		state._spawn_unit(1, t, c + fwd * (5.0 + row) + off).stance = "aggressive"
+	state._spawn_unit(pid, "siege", c - fwd * 13.0)
+	state._spawn_unit(pid, "general", c - fwd * 12.0 + side * 4.0)

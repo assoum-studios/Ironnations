@@ -13,10 +13,11 @@ func test_ai_match_has_fight_and_ending() -> void:
 	var bots: Array[ArmyBot] = [ArmyBot.new(gs, 0, "hard"), ArmyBot.new(gs, 1, "normal")]
 	var deaths := [0, 0]
 	var first_fight := [-1.0]
-	gs.unit_died.connect(func(u: SimUnit):
+	var on_died := func(u: SimUnit):
 		deaths[u.owner] += 1
 		if u.is_military() and first_fight[0] < 0.0:
-			first_fight[0] = gs.time_s)
+			first_fight[0] = gs.time_s
+	gs.unit_died.connect(on_died)
 	var limit := int(45.0 * 60.0 / gs.tick_dt)
 	var last_print := 0.0
 	for i in limit:
@@ -32,6 +33,7 @@ func test_ai_match_has_fight_and_ending() -> void:
 			break
 	print("    match: first military death %.1f min, deaths %d/%d, winner %d at %.1f min" % [first_fight[0] / 60.0, deaths[0], deaths[1], gs.winner, gs.time_s / 60.0])
 	MatchConfig.current = null
+	gs.unit_died.disconnect(on_died)
 	check(first_fight[0] > 0.0, "armies fought")
 	check(deaths[0] + deaths[1] >= 10, "at least 10 units died")
 	check(gs.over, "the match ended")
