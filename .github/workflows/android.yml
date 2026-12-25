@@ -1,5 +1,7 @@
 # Iron Nations Android pipeline (brief 2, 21, 22 milestone 1).
-# Manual only: run it from the Actions tab ("Run workflow"). It does not run on push.
+# Manual: run it from the Actions tab ("Run workflow"). Also runs (APK only) on a push
+# to a claude/* branch whose commit message contains "[apk]", so a test build can be
+# made before the workflow is on the default branch.
 # Signing secrets (Settings > Secrets and variables > Actions):
 #   IRON_KEYSTORE_BASE64   base64 of the upload keystore (.jks)
 #   IRON_KEYSTORE_PASSWORD keystore password (also the key password)
@@ -9,6 +11,8 @@
 name: Android build
 
 on:
+  push:
+    branches: ["claude/**"]
   workflow_dispatch:
     inputs:
       aab:
@@ -29,6 +33,7 @@ env:
 
 jobs:
   build:
+    if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[apk]')
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
