@@ -235,10 +235,71 @@ def play():
     return img
 
 
+def _sword(d, angle, col=STEEL):
+    # blade from the centre outwards at angle (degrees), hilt at the centre
+    a = math.radians(angle)
+    ux, uy = math.cos(a), math.sin(a)
+    px, py = -uy, ux
+    def P(t, w):
+        return (256 + ux * t + px * w, 256 + uy * t + py * w)
+    poly(d, [P(-150, -26), P(140, -26), P(200, 0), P(140, 26), P(-150, 26)], col)
+    poly(d, [P(-170, -80), P(-140, -80), P(-140, 80), P(-170, 80)], GOLD)
+    poly(d, [P(-250, -20), P(-170, -20), P(-170, 20), P(-250, 20)], WOOD)
+
+
+def attack():
+    img = canvas(); d = ImageDraw.Draw(img)
+    _sword(d, -45 + 180 + 90)
+    _sword(d, -135 + 180 - 90)
+    return img
+
+
+def _shield(d, col):
+    poly(d, [(256, 60), (420, 120), (400, 300), (256, 460), (112, 300), (92, 120)], col)
+
+
+def aggressive():
+    img = canvas(); d = ImageDraw.Draw(img)
+    _sword(d, -90, STEEL)
+    poly(d, [(80, 360), (256, 250), (432, 360), (432, 430), (256, 320), (80, 430)], RED)
+    return img
+
+
+def defensive():
+    img = canvas(); d = ImageDraw.Draw(img)
+    _shield(d, BLUE)
+    poly(d, [(256, 120), (360, 160), (346, 290), (256, 390)], (80, 130, 200, 255))
+    return img
+
+
+def hold():
+    img = canvas(); d = ImageDraw.Draw(img)
+    rect(d, (90, 330, 422, 430), BRONZE, 16)
+    poly(d, [(236, 60), (276, 60), (276, 330), (236, 330)], WOOD)
+    poly(d, [(276, 70), (420, 120), (276, 170)], RED)
+    return img
+
+
+def release():
+    img = canvas(); d = ImageDraw.Draw(img)
+    rect(d, (70, 150, 300, 440), WOOD_L, 10)
+    rect(d, (130, 250, 240, 440), WOOD_D, 40)
+    poly(d, [(280, 200), (400, 200), (400, 130), (480, 260), (400, 390), (400, 320), (280, 320)], GREEN)
+    return img
+
+
+def wall():
+    img = canvas(); d = ImageDraw.Draw(img)
+    for i in range(5):
+        x = 70 + i * 76
+        poly(d, [(x, 450), (x, 170), (x + 38, 110), (x + 76, 170), (x + 76, 450)], WOOD if i % 2 == 0 else WOOD_L)
+    return img
+
+
 def main():
     os.makedirs(OUT, exist_ok=True)
     for fn in (harvest, lumber, coin, ore, insight, pop, hammer, move, stop, gather, demolish, rally,
-               advance, research, idle, cancel, confirm, market, pause, play):
+               advance, research, idle, cancel, confirm, market, pause, play, attack, aggressive, defensive, hold, release, wall):
         finish(fn(), fn.__name__)
     print("icons written to", OUT)
 

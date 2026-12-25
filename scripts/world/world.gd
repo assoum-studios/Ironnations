@@ -22,7 +22,8 @@ var paused := false
 var _fps_label: Label
 var _sel_units: Array[int] = []
 var _sel_building := -1
-var _armed := ""                  # "", "move", "rally"
+var _armed := ""                  # "", "move", "rally", "attack", "wall_a", "wall_b"
+var _wall_start := Vector2.INF
 var _placing := ""
 var _place_pos := Vector2.ZERO
 var _drag_ghost := false
@@ -93,6 +94,12 @@ func _apply_debug_args() -> void:
 			for u in state.units_of(pid, "worker"):
 				ids.append(u.id)
 			select_units(ids)
+		elif a == "--select=army":
+			var ids: Array[int] = []
+			for u in state.units_of(pid):
+				if u.type != "worker" and u.type != "scholar":
+					ids.append(u.id)
+			select_units(ids)
 		elif a.begins_with("--select="):
 			var list := state.buildings_of(pid, a.substr(9))
 			if not list.is_empty():
@@ -100,6 +107,8 @@ func _apply_debug_args() -> void:
 				cam.focus_on(list[0].pos)
 		elif a == "--buildmenu":
 			hud.set("_mode", "build")
+		elif a == "--buildmil":
+			hud.set("_mode", "build_mil")
 		elif a == "--market":
 			hud.open_market()
 
@@ -232,6 +241,14 @@ func arm_rally() -> void:
 	_armed = "rally"
 
 
+func arm_attack() -> void:
+	_armed = "attack"
+
+
+func arm_wall() -> void:
+	_armed = "wall_a"
+
+
 func add_worker_to(bid: int) -> void:
 	var b := state.get_building(bid)
 	if b == null:
@@ -311,7 +328,7 @@ func _unit_at_screen(s: Vector2) -> SimUnit:
 	var best: SimUnit = null
 	var best_d := 70.0
 	for u in state.units:
-		if u.type != "worker":
+		if u.type == "scholar" or u.state == SimUnit.State.GARRISONED:
 			continue
 		var d := _screen_of(view.display_pos(u.id), 1.0).distance_to(s)
 		if d < best_d:
@@ -347,6 +364,39 @@ func _on_tap(s: Vector2) -> void:
 		_ring(g, Color("#7ee08a"))
 		_armed = ""
 		return
+	if _armed == "attack" and g != Vector2.INF:
+		var kind := state.order_at(_sel_units, g)
+		if kind == "move":
+			state.order_move(_sel_units, g, true)
+		_ring(g, Color("#ff6b4a"))
+		_armed = ""
+		return
+	if _armed == "wall_a" and g != Vector2.INF:
+		_wall_start = g
+		_ring(g, Color("#ffb347"))
+		hud.toast("Now tap where the wall ends")
+		_armed = "wall_b"
+		return
+	if _armed == "wall_b" and g != Vector2.INF:
+		_armed = ""
+		var builders: Array = []
+		for uid in _sel_units:
+			var wu := state.get_unit(uid)
+			if wu != null and wu.type == "worker":
+				builders.append(uid)
+		if builders.is_empty():
+			var near: Array[SimUnit] = state.idle_workers(pid)
+			if near.is_empty():
+				near = state.units_of(pid, "worker")
+			near.sort_custom(func(a: SimUnit, b: SimUnit) -> bool: return a.pos.distance_squared_to(g) < b.pos.distance_squared_to(g))
+			for i in mini(3, near.size()):
+				builders.append(near[i].id)
+		var r := state.place_wall(pid, _wall_start, g, builders)
+		if not r.ok:
+			hud.toast(r.reason, Color("#ff9c84"))
+		else:
+			_ring(g, Color("#ffb347"))
+		return
 	if _armed == "rally" and g != Vector2.INF:
 		state.set_rally(_sel_building, g)
 		_ring(g, IronTheme.GOLD)
@@ -357,7 +407,15 @@ func _on_tap(s: Vector2) -> void:
 	if u != null and u.owner == pid:
 		select_units([u.id] as Array[int])
 		return
+	if u != null and not _sel_units.is_empty():
+		state.order_attack(_sel_units, u.id, -1)
+		_ring(u.pos, Color("#ff6b4a"))
+		return
 	var b := _building_at_screen(s, g)
+	if b != null and b.owner != pid and not _sel_units.is_empty():
+		state.order_attack(_sel_units, -1, b.id)
+		_ring(b.pos, Color("#ff6b4a"), b.footprint * 0.6)
+		return
 	if not _sel_units.is_empty():
 		var orderable := b != null and b.owner == pid and (not b.complete or GameState.GATHER_TYPES.has(b.type))
 		if b == null or orderable:
@@ -379,10 +437,10 @@ func _on_double_tap(s: Vector2) -> void:
 	if u == null or u.owner != pid:
 		_on_tap(s)
 		return
-	# every own worker on screen
+	# every own unit of the same kind on screen
 	var vs := get_viewport().get_visible_rect()
 	var ids: Array[int] = []
-	for w in state.units_of(pid, "worker"):
+	for w in state.units_of(pid, u.type):
 		if vs.has_point(_screen_of(view.display_pos(w.id), 1.0)):
 			ids.append(w.id)
 	select_units(ids)
@@ -403,9 +461,16 @@ func _on_box_release(a: Vector2, b: Vector2) -> void:
 		return
 	var r := Rect2(a, Vector2.ZERO).expand(b).grow(20)
 	var ids: Array[int] = []
-	for w in state.units_of(pid, "worker"):
+	var soldiers: Array[int] = []
+	for w in state.units:
+		if w.owner != pid or w.type == "scholar" or w.state == SimUnit.State.GARRISONED:
+			continue
 		if r.has_point(_screen_of(view.display_pos(w.id), 1.0)):
 			ids.append(w.id)
+			if w.type != "worker":
+				soldiers.append(w.id)
+	if not soldiers.is_empty():
+		ids = soldiers   # a box over a mixed crowd takes the army
 	if not ids.is_empty():
 		select_units(ids)
 
@@ -501,3 +566,14 @@ func _demo_battle() -> void:
 		state._spawn_unit(1, t, c + fwd * (5.0 + row) + off).stance = "aggressive"
 	state._spawn_unit(pid, "siege", c - fwd * 13.0)
 	state._spawn_unit(pid, "general", c - fwd * 12.0 + side * 4.0)
+	# one of each military building and a wall with a gate, for screenshots
+	var spot := cap.pos + Vector2(-16, 4)
+	for t: String in ["garrison", "paddock", "engine_works", "lookout", "shrine"]:
+		state._add_building(pid, t, state.nav.nearest_free(spot, pid), true)
+		spot += Vector2(0, 8)
+	var w := state.place_wall(pid, cap.pos + Vector2(-8, 14), cap.pos + Vector2(8, 14))
+	for id: int in w.get("ids", []):
+		var wb := state.get_building(id)
+		wb.complete = true
+		wb.progress = 1.0
+		wb.hp = wb.max_hp

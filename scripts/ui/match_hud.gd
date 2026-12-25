@@ -8,6 +8,9 @@ extends Control
 
 const ICONS := "res://assets/ui/icons/"
 const BUILD_ORDER := ["settlement", "field", "sawpit", "mineshaft", "archive", "mill", "timber_yard", "forge", "bazaar", "scholar_hall"]
+const MILITARY_ORDER := ["garrison", "paddock", "engine_works", "lookout", "wall", "bastion", "shrine"]
+const AGE_IDS := ["dawn", "bronze", "crowns", "powder", "steam"]
+const STANCES := [["aggressive", "Aggressive"], ["defensive", "Defensive"], ["hold", "Hold"]]
 const CARD := Vector2(158, 176)
 
 var ctl: Node            # world.gd (MatchController)
@@ -404,7 +407,7 @@ func _build_selection_panel() -> void:
 
 func _card(title: String, tex: Texture2D, sub: String, enabled: bool, on_press: Callable, highlight := false) -> Button:
 	var b := Button.new()
-	b.custom_minimum_size = CARD if _mode != "build" else Vector2(140, CARD.y)
+	b.custom_minimum_size = CARD if not _mode.begins_with("build") else Vector2(140, CARD.y)
 	b.focus_mode = Control.FOCUS_NONE
 	if highlight:
 		b.theme_type_variation = &"PrimaryButton"
@@ -458,9 +461,9 @@ func _update_selection(force := false) -> void:
 	var p := state.player(pid)
 	var sig := ""
 	if b != null:
-		sig = _join(["b", b.id, b.complete, _mode, p.age, b.queue.size(), b.research.get("id", ""), p.researches_done.size(), p.advancing, _afford_sig(b), b.workers.size(), state.free_slots(b)])
+		sig = _join(["b", b.id, b.complete, _mode, p.age, b.queue.size(), b.research.get("id", ""), p.researches_done.size(), p.advancing, _afford_sig(b), b.workers.size(), state.free_slots(b), state.garrisoned_in(b.id).size()])
 	elif not units.is_empty():
-		sig = _join(["u", units.size(), _mode, p.age, _afford_sig(null)])
+		sig = _join(["u", units.size(), _mode, p.age, _afford_sig(null), _army_sig(units)])
 	_panel.visible = sig != ""
 	if sig == "":
 		_mode = ""
@@ -490,23 +493,68 @@ static func _join(parts: Array) -> String:
 func _afford_sig(b: SimBuilding) -> String:
 	# which cards are affordable, so they re-colour as stock changes
 	var s := ""
-	if b == null or _mode == "build":
-		for t: String in BUILD_ORDER:
+	if b == null or _mode.begins_with("build"):
+		for t: String in (MILITARY_ORDER if _mode == "build_mil" else BUILD_ORDER):
 			s += "1" if _build_lock(t) == "" else "0"
 	elif b.type == "archive":
 		for r in DataDB.researches_for_age(state.player(pid).age):
 			s += "1" if state.research_error(b.id, r.id) == "" else "0"
 		s += "1" if state.advance_error(b.id) == "" else "0"
-	elif b.type in ["settlement", "scholar_hall"]:
-		s += "1" if state.train_error(b.id, "worker" if b.type == "settlement" else "scholar") == "" else "0"
+	else:
+		for u: String in DataDB.building(b.type).get("trains", []):
+			s += "1" if state.train_error(b.id, u) == "" else "0"
 	return s
+
+
+## Military part of a unit selection: count and shared stance.
+func _army_sig(units: Array[int]) -> String:
+	var mil := 0
+	var st := ""
+	for id in units:
+		var u := state.get_unit(id)
+		if u != null and u.type != "worker":
+			mil += 1
+			st = u.stance if st == "" or st == u.stance else "mixed"
+	return "%d:%s" % [mil, st]
+
+
+## Display name of a trainable unit at the player's age.
+func unit_title(unit_id: String) -> String:
+	var line := DataDB.unit_line(unit_id)
+	if not line.is_empty():
+		var a := state.player(pid).age
+		for i in range(mini(a, line.names.size() - 1), -1, -1):
+			if line.names[i] != null:
+				return String(line.names[i])
+		for n: Variant in line.names:
+			if n != null:
+				return String(n)
+		return String(line.name)
+	return String(DataDB.support_unit(unit_id).get("name", unit_id.capitalize()))
+
+
+## Portrait for any unit type.
+func unit_portrait(unit_id: String) -> Texture2D:
+	var age_id: String = AGE_IDS[clampi(state.player(pid).age, 0, AGE_IDS.size() - 1)]
+	match unit_id:
+		"worker", "scholar":
+			return load("res://assets/art/portraits/portrait_%s.png" % unit_id)
+		"trade_cart":
+			return load("res://assets/art/portraits/portrait_trader.png")
+		"general":
+			return load("res://assets/art/portraits/portrait_general_%s.png" % age_id)
+	var p := "res://assets/art/portraits/portrait_army_%s.png" % age_id
+	if not ResourceLoader.exists(p):
+		p = "res://assets/art/portraits/portrait_army_bronze.png"
+	return load(p)
 
 
 func _update_selection_text(units: Array[int], b: SimBuilding) -> void:
 	if b != null:
 		var d := DataDB.building(b.type)
 		var owner := state.player(b.owner)
-		_sel_name.text = (b.name if b.type == "settlement" else String(d.name)) + (" (Capital)" if b.is_capital else "")
+		var bname := "Gate" if b.type == "gate" else ("Wall" if b.type == "wall" else String(d.name))
+		_sel_name.text = (b.name if b.type == "settlement" else bname) + (" (Capital)" if b.is_capital else "")
 		_hp_bar.max_value = b.max_hp
 		_hp_bar.value = b.hp
 		_portrait.texture = thumb(b.type)
@@ -535,6 +583,16 @@ func _update_selection_text(units: Array[int], b: SimBuilding) -> void:
 					lines.append("Scholars %d/%d · +%d Insight/min" % [b.scholars, int(d.get("scholar_slots", 4)), int(b.scholars * float(DataDB.raw.resources.scholar_rate_per_min))])
 				"bazaar":
 					lines.append("Trade goods for Coin and back")
+				"garrison", "paddock", "engine_works":
+					lines.append("Trains %s" % ", ".join(PackedStringArray(Array(d.get("trains", [])).map(func(x: String) -> String: return unit_title(x)))))
+				"lookout", "bastion":
+					lines.append("Shoots enemies within %d m" % int(d.get("attack", {}).get("range_m", 0)))
+				"wall":
+					lines.append("Blocks enemy units")
+				"gate":
+					lines.append("Lets your units through, blocks enemies")
+				"shrine":
+					lines.append("Heals your wounded units nearby")
 				"archive":
 					if not b.research.is_empty():
 						var nm: String = "Advancing to " + DataDB.age(state.player(pid).age + 1).name if b.research.advance else String(DataDB.research(b.research.id).name)
@@ -543,7 +601,7 @@ func _update_selection_text(units: Array[int], b: SimBuilding) -> void:
 						lines.append("Researches and age advance")
 			if not b.queue.is_empty():
 				var q: Dictionary = b.queue[0]
-				lines.append("Training %s · %ds" % [String(DataDB.support_unit(q.unit).get("name", q.unit)), int(ceil(float(q.t_left)))])
+				lines.append("Training %s · %ds" % [unit_title(String(q.unit)), int(ceil(float(q.t_left)))])
 		_sel_info.text = "\n".join(lines)
 		_hp_bar.visible = true
 	else:
@@ -558,6 +616,14 @@ func _update_selection_text(units: Array[int], b: SimBuilding) -> void:
 				SimUnit.State.IDLE: idle += 1
 				SimUnit.State.BUILDING: building += 1
 				SimUnit.State.WORKING: working += 1
+		var mil: Array[SimUnit] = []
+		for id in units:
+			var mu := state.get_unit(id)
+			if mu != null and mu.type != "worker":
+				mil.append(mu)
+		if not mil.is_empty():
+			_army_text(units, mil)
+			return
 		_sel_name.text = "Worker" if units.size() == 1 else "Workers ×%d" % units.size()
 		_portrait.texture = load("res://assets/art/portraits/portrait_worker.png")
 		var parts: PackedStringArray = []
@@ -575,17 +641,87 @@ func _update_selection_text(units: Array[int], b: SimBuilding) -> void:
 		_hp_bar.visible = units.size() == 1
 
 
+func _army_text(units: Array[int], mil: Array[SimUnit]) -> void:
+	var counts := {}
+	for u in mil:
+		counts[u.type] = int(counts.get(u.type, 0)) + 1
+	if units.size() == 1:
+		_sel_name.text = unit_title(mil[0].type)
+	else:
+		_sel_name.text = "Army ×%d" % units.size()
+	_portrait.texture = unit_portrait(mil[0].type)
+	var parts: PackedStringArray = []
+	for t: String in counts:
+		parts.append("%d %s" % [counts[t], unit_title(t)])
+	if units.size() > mil.size():
+		parts.append("%d Worker%s" % [units.size() - mil.size(), "" if units.size() - mil.size() == 1 else "s"])
+	var st := _army_sig(units).get_slice(":", 1)
+	var line := DataDB.unit_line(mil[0].type)
+	var tail := "Stance: %s" % st.capitalize()
+	if units.size() == 1 and not line.is_empty():
+		tail = "Strong vs %s · weak vs %s" % [line.get("strong_vs", "-"), line.get("weak_vs", "-")]
+	_sel_info.text = ", ".join(parts) + "\n" + tail
+	var hp := 0.0
+	var mhp := 0.0
+	for u in mil:
+		hp += u.hp
+		mhp += u.max_hp
+	_hp_bar.max_value = maxf(mhp, 1.0)
+	_hp_bar.value = hp
+	_hp_bar.visible = true
+
+
+func _army_cards(units: Array[int]) -> void:
+	_portrait.visible = true
+	_sel_info.get_parent().visible = true
+	_panel.offset_left = -760
+	_panel.offset_right = 760
+	_cards.add_child(_card("Attack", icon("attack"), "Fight on the way", true, func() -> void:
+		ctl.arm_attack()
+		toast("Tap where to attack")))
+	_cards.add_child(_card("Move", icon("move"), "", true, func() -> void:
+		ctl.arm_move()
+		toast("Tap where to go")))
+	_cards.add_child(_card("Stop", icon("stop"), "", true, func() -> void: state.order_stop(units)))
+	var cur := _army_sig(units).get_slice(":", 1)
+	for st: Array in STANCES:
+		var id: String = st[0]
+		_cards.add_child(_card(String(st[1]), icon(id), "Active" if cur == id else "", true, func() -> void:
+			state.set_stance(units, id)
+			_update_selection(true), cur == id))
+
+
 func _worker_cards(units: Array[int]) -> void:
+	if _army_sig(units).get_slice(":", 0) != "0" and _mode == "":
+		_army_cards(units)
+		return
+	if _mode == "build_mil":
+		for t: String in MILITARY_ORDER:
+			var lock := _build_lock(t)
+			var cost := state.building_cost(pid, t) if t != "wall" else state.wall_cost(pid, 1)
+			var sub := lock if lock != "" else (cost_text(cost) + ("/3m" if t == "wall" else ""))
+			_cards.add_child(_card(String(DataDB.building(t).name).replace(" & Gates", ""), icon("wall") if t == "wall" else thumb(t), sub, lock == "", _on_build_card.bind(t)))
+		_cards.add_child(_card("Back", icon("cancel"), "", true, func() -> void:
+			_mode = "build"
+			_update_selection(true)))
+		_panel.offset_left = -560
+		_panel.offset_right = 760
+		_portrait.visible = false
+		_sel_info.get_parent().visible = false
+		return
 	if _mode == "build":
 		for t: String in BUILD_ORDER:
 			var lock := _build_lock(t)
 			var cost := state.building_cost(pid, t)
 			_cards.add_child(_card(String(DataDB.building(t).name), thumb(t), lock if lock != "" else cost_text(cost), lock == "", _on_build_card.bind(t)))
+		_cards.add_child(_card("Military", icon("attack"), "", true, func() -> void:
+			_mode = "build_mil"
+			_update_selection(true), true))
 		_cards.add_child(_card("Back", icon("cancel"), "", true, func() -> void:
 			_mode = ""
 			_update_selection(true)))
-		_panel.offset_left = -790
-		_panel.offset_right = 990
+		_panel.offset_left = -870
+		_panel.offset_right = 1070
 		_portrait.visible = false
 		_sel_info.get_parent().visible = false
 		return
@@ -610,19 +746,24 @@ func _build_lock(t: String) -> String:
 		return "Needs %s" % String(DataDB.age(int(d.age)).short)
 	if t == "settlement" and state.settlements_of(pid).size() >= state.settlement_limit(pid):
 		return "Limit %d" % state.settlement_limit(pid)
-	var miss := state.missing_text(pid, state.building_cost(pid, t))
+	var cost := state.wall_cost(pid, 1) if t == "wall" else state.building_cost(pid, t)
+	var miss := state.missing_text(pid, cost)
 	if miss != "":
-		return cost_text(state.building_cost(pid, t))
+		return cost_text(cost)
 	return ""
 
 
 func _on_build_card(t: String) -> void:
 	var lock := _build_lock(t)
 	if lock != "":
-		var miss := state.missing_text(pid, state.building_cost(pid, t))
+		var miss := state.missing_text(pid, state.wall_cost(pid, 1) if t == "wall" else state.building_cost(pid, t))
 		toast(miss if miss != "" and not lock.begins_with("Needs") and not lock.begins_with("Limit") else _lock_long(t), Color("#ff9c84"))
 		return
 	_mode = ""
+	if t == "wall":
+		ctl.arm_wall()
+		toast("Tap where the wall starts, then where it ends")
+		return
 	ctl.begin_placement(t)
 
 
@@ -649,9 +790,22 @@ func _building_cards(b: SimBuilding) -> void:
 	match b.type:
 		"settlement":
 			_train_card(b, "worker", load("res://assets/art/portraits/portrait_worker.png"))
+			if state.player(pid).age >= int(DataDB.support_unit("general").get("age", 2)):
+				_train_card(b, "general", unit_portrait("general"))
 			_cards.add_child(_card("Set Rally", icon("rally"), "", true, func() -> void:
 				ctl.arm_rally()
-				toast("Tap where new workers should go")))
+				toast("Tap where new units should go")))
+			var hid := state.garrisoned_in(b.id).size()
+			if hid > 0:
+				_cards.add_child(_card("Release", icon("release"), "%d inside" % hid, true, func() -> void:
+					state.ungarrison(b.id)
+					_update_selection(true)))
+		"garrison", "paddock", "engine_works", "bastion":
+			for u: String in DataDB.building(b.type).get("trains", []):
+				_train_card(b, u, unit_portrait(u))
+			_cards.add_child(_card("Set Rally", icon("rally"), "", true, func() -> void:
+				ctl.arm_rally()
+				toast("Tap where new soldiers should go")))
 		"scholar_hall":
 			_train_card(b, "scholar", load("res://assets/art/portraits/portrait_scholar.png"))
 		"archive":
@@ -683,7 +837,7 @@ func _building_cards(b: SimBuilding) -> void:
 		var qb := Button.new()
 		qb.custom_minimum_size = Vector2(64, 64)
 		qb.focus_mode = Control.FOCUS_NONE
-		qb.icon = load("res://assets/art/portraits/portrait_%s.png" % q.unit)
+		qb.icon = unit_portrait(String(q.unit))
 		qb.expand_icon = true
 		qb.pressed.connect(func() -> void: state.cancel_train(b.id, i))
 		_queue_row.add_child(qb)
@@ -692,7 +846,7 @@ func _building_cards(b: SimBuilding) -> void:
 func _train_card(b: SimBuilding, unit_id: String, tex: Texture2D) -> void:
 	var err := state.train_error(b.id, unit_id)
 	var cost := state.unit_cost(pid, unit_id)
-	var nm := String(DataDB.support_unit(unit_id).get("name", unit_id.capitalize()))
+	var nm := unit_title(unit_id)
 	var sub := cost_text(cost) if err == "" or err.begins_with("Not enough") else err
 	var on_train := func() -> void:
 		var r := state.train(b.id, unit_id)

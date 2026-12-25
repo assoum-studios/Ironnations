@@ -105,6 +105,27 @@ func _on_building_added(b: SimBuilding) -> void:
 	_refresh_building(b, false)
 	if b.type == "settlement":
 		_border_dirty = true
+	if b.type == "wall" or b.type == "gate":
+		for o in state.buildings:
+			if (o.type == "wall" or o.type == "gate") and o.pos.distance_to(b.pos) < 4.6:
+				_orient_wall(o)
+
+
+## Turns a wall segment along the line it belongs to (its nearest neighbour).
+func _orient_wall(b: SimBuilding) -> void:
+	var v: Dictionary = _bviews.get(b.id, {})
+	if v.is_empty():
+		return
+	var best := Vector2.ZERO
+	var best_d := 4.6
+	for o in state.buildings:
+		if o != b and (o.type == "wall" or o.type == "gate") and o.owner == b.owner:
+			var d := o.pos.distance_to(b.pos)
+			if d < best_d:
+				best_d = d
+				best = o.pos - b.pos
+	if best != Vector2.ZERO:
+		(v.model as Node3D).rotation.y = atan2(-best.y, best.x)
 
 
 func _refresh_building(b: SimBuilding, completed_now: bool) -> void:

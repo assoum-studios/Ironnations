@@ -34,9 +34,17 @@ static func model(type: String, age: int, color: Color, capital: bool = false) -
 		"forge": _forge(b, age)
 		"bazaar": _bazaar(b, age)
 		"scholar_hall": _scholar_hall(b, age)
+		"garrison": _garrison(b, age)
+		"paddock": _paddock(b, age)
+		"engine_works": _engine_works(b, age)
+		"lookout": _lookout(b, age)
+		"bastion": _bastion(b, age)
+		"shrine": _shrine(b, age)
+		"wall": _wall(b, age, false)
+		"gate": _wall(b, age, true)
 		_: _house(b, Vector3.ZERO, 4, 4, 1, age, true)
 	# keep roofs inside the footprint so neighbours do not overlap
-	var fit := {"settlement": 0.86, "sawpit": 0.88, "mill": 0.88, "timber_yard": 0.85, "forge": 0.85, "scholar_hall": 0.78, "archive": 0.95}
+	var fit := {"settlement": 0.86, "sawpit": 0.88, "mill": 0.88, "timber_yard": 0.85, "forge": 0.85, "scholar_hall": 0.78, "archive": 0.95, "garrison": 0.92, "paddock": 0.92, "engine_works": 0.92}
 	if fit.has(type):
 		b.scale_all(float(fit[type]))
 	var out := {"mesh": b.commit(), "height": b.height, "extras": b.extras}
@@ -156,6 +164,150 @@ static func _stall(b: _Builder, p: Vector3, awning: Color) -> void:
 	for k in 3:
 		b.box(p + Vector3(-0.6 + k * 0.6, 0.98, 0.25), Vector3(0.42, 0.28, 0.5), goods[k])
 	b.prism(p + Vector3(0, 2.3, 0), Vector3(2.4, 0.7, 1.8), awning)
+
+# --- Military and defence (M3) ---------------------------------------------------
+
+const WOOD := Color("#6b4a2f")
+const DARK_WOOD := Color("#4a3220")
+const STONE := Color("#9a958c")
+const STONE_DARK := Color("#7a756d")
+
+
+static func _garrison(b: _Builder, age: int) -> void:
+	# barracks with a drill yard: weapon rack, straw target, banner
+	_house(b, Vector3(0, 0, -1.2), 6, 4, 2 if age >= 2 else 1, age, true)
+	for x: float in [-2.4, -1.6]:
+		b.box(Vector3(x, 0, 2.4), Vector3(0.14, 1.6, 0.14), WOOD)
+	b.box(Vector3(-2.0, 1.3, 2.4), Vector3(1.1, 0.12, 0.14), WOOD)
+	for k in 4:
+		b.box(Vector3(-2.35 + k * 0.23, 0, 2.55), Vector3(0.05, 2.0, 0.05), Color("#b8b8b8"))
+	b.cyl(Vector3(1.8, 0, 2.4), 0.08, 1.2, WOOD)
+	b.cyl(Vector3(1.8, 1.2, 2.4), 0.45, 0.7, Color("#d9b56a"))
+	_banner(b, Vector3(3.0, 0, 2.8), 5.0)
+
+
+static func _paddock(b: _Builder, age: int) -> void:
+	# stable, fenced yard, hay and a trough
+	_house(b, Vector3(-1.4, 0, -1.4), 4, 4, 1, age, true)
+	for i in 9:
+		var t := float(i) / 8.0
+		b.box(Vector3(-3.2 + t * 6.4, 0, 3.2), Vector3(0.14, 1.1, 0.14), WOOD)
+		b.box(Vector3(3.2, 0, 3.2 - t * 6.4), Vector3(0.14, 1.1, 0.14), WOOD)
+	b.box(Vector3(0, 0.75, 3.2), Vector3(6.4, 0.1, 0.1), WOOD)
+	b.box(Vector3(3.2, 0.75, 0), Vector3(0.1, 0.1, 6.4), WOOD)
+	b.box(Vector3(0, 0.4, 3.2), Vector3(6.4, 0.1, 0.1), WOOD)
+	b.box(Vector3(3.2, 0.4, 0), Vector3(0.1, 0.1, 6.4), WOOD)
+	b.box(Vector3(1.6, 0, -2.4), Vector3(1.2, 0.8, 0.8), Color("#d9b56a"))
+	b.box(Vector3(1.6, 0.8, -2.4), Vector3(0.8, 0.6, 0.8), Color("#cfa955"))
+	b.box(Vector3(1.0, 0, 1.4), Vector3(1.6, 0.5, 0.5), DARK_WOOD)
+	b.box(Vector3(1.0, 0.42, 1.4), Vector3(1.4, 0.06, 0.34), Color("#4a7fa6"))
+	_banner(b, Vector3(-3.0, 0, 3.0), 4.5)
+
+
+static func _engine_works(b: _Builder, age: int) -> void:
+	# open workshop with an engine frame on the stocks
+	for x: float in [-2.8, 0.2]:
+		for z: float in [-2.8, -0.2]:
+			b.box(Vector3(x, 0, z), Vector3(0.3, 2.8, 0.3), WOOD)
+	b.roof("Roof_RoundTiles_4x4", Vector3(-1.3, 2.7, -1.5), STRAW if age == 0 else Color.WHITE)
+	b.log_pile(Vector3(-1.3, 0, -1.5), 2.4, 3)
+	# catapult frame
+	b.box(Vector3(1.6, 0.3, 1.6), Vector3(2.4, 0.25, 1.4), WOOD)
+	for x: float in [0.8, 2.4]:
+		b.cyl(Vector3(x, 0, 1.0), 0.32, 0.12, DARK_WOOD)
+		b.cyl(Vector3(x, 0, 2.2), 0.32, 0.12, DARK_WOOD)
+	b.box(Vector3(1.6, 0.55, 1.1), Vector3(0.2, 1.4, 0.2), WOOD)
+	b.box(Vector3(1.6, 0.55, 2.1), Vector3(0.2, 1.4, 0.2), WOOD)
+	b.box(Vector3(1.6, 1.85, 1.6), Vector3(0.2, 0.2, 1.2), WOOD)
+	b.box(Vector3(1.0, 0.8, 1.6), Vector3(1.8, 0.16, 0.16), DARK_WOOD)
+	b.ore_pile(Vector3(-2.4, 0, 2.4))
+	_banner(b, Vector3(3.0, 0, -2.8), 4.5)
+	b.height = 4.2
+
+
+static func _lookout(b: _Builder, age: int) -> void:
+	if age >= 2:
+		b.box(Vector3.ZERO, Vector3(2.6, 6.5, 2.6), STONE)
+		b.box(Vector3(0, 6.5, 0), Vector3(3.0, 0.4, 3.0), STONE_DARK)
+		for c: Vector2 in [Vector2(1, 1), Vector2(-1, 1), Vector2(1, -1), Vector2(-1, -1)]:
+			b.box(Vector3(c.x * 1.2, 6.9, c.y * 1.2), Vector3(0.6, 0.6, 0.6), STONE)
+		b.box(Vector3(0, 2.0, 1.31), Vector3(0.3, 0.8, 0.05), Color("#2a2420"))
+		b.height = 7.5
+	else:
+		for c: Vector2 in [Vector2(1, 1), Vector2(-1, 1), Vector2(1, -1), Vector2(-1, -1)]:
+			b.box(Vector3(c.x * 1.0, 0, c.y * 1.0), Vector3(0.24, 6.0, 0.24), WOOD)
+		b.box(Vector3(0, 2.6, 0), Vector3(2.2, 0.1, 0.1), DARK_WOOD)
+		b.box(Vector3(0, 2.6, 0), Vector3(0.1, 0.1, 2.2), DARK_WOOD)
+		b.box(Vector3(0, 5.4, 0), Vector3(2.8, 0.2, 2.8), WOOD)
+		b.box(Vector3(0, 5.6, 1.35), Vector3(2.8, 0.7, 0.1), WOOD)
+		b.box(Vector3(0, 5.6, -1.35), Vector3(2.8, 0.7, 0.1), WOOD)
+		b.box(Vector3(1.35, 5.6, 0), Vector3(0.1, 0.7, 2.8), WOOD)
+		b.box(Vector3(-1.35, 5.6, 0), Vector3(0.1, 0.7, 2.8), WOOD)
+		b.prism(Vector3(0, 6.3, 0), Vector3(3.0, 1.3, 3.0), STRAW if age == 0 else Color("#a04a32"))
+		b.height = 7.6
+	b.box(Vector3(0, b.height, 0), Vector3(0.06, 1.2, 0.06), WOOD)
+	b.box(Vector3(0.35, b.height + 0.6, 0), Vector3(0.6, 0.4, 0.04), b.color)
+
+
+static func _bastion(b: _Builder, age: int) -> void:
+	b.box(Vector3.ZERO, Vector3(7.0, 4.5, 7.0), STONE)
+	for i in 6:
+		var t := -3.2 + i * 1.28
+		for side: Vector3 in [Vector3(t, 4.5, 3.25), Vector3(t, 4.5, -3.25), Vector3(3.25, 4.5, t), Vector3(-3.25, 4.5, t)]:
+			b.box(side, Vector3(0.6, 0.7, 0.6), STONE_DARK)
+	b.box(Vector3(0, 4.5, 0), Vector3(3.6, 3.0, 3.6), STONE)
+	b.roof("Roof_Tower_RoundTiles", Vector3(0, 7.5, 0), SLATE)
+	b.box(Vector3(0, 0, 3.52), Vector3(1.6, 2.4, 0.06), DARK_WOOD)
+	_banner(b, Vector3(2.8, 4.5, 2.8), 4.0)
+	b.height = 11.0
+
+
+static func _shrine(b: _Builder, age: int) -> void:
+	var marble := Color("#e6dfcf")
+	b.box(Vector3.ZERO, Vector3(4.6, 0.5, 4.6), STONE)
+	b.box(Vector3(0, 0.5, 0), Vector3(3.8, 0.25, 3.8), marble)
+	for c: Vector2 in [Vector2(1, 1), Vector2(-1, 1), Vector2(1, -1), Vector2(-1, -1), Vector2(0, 1), Vector2(0, -1)]:
+		b.cyl(Vector3(c.x * 1.5, 0.75, c.y * 1.5), 0.2, 2.6, marble)
+	b.box(Vector3(0, 3.35, 0), Vector3(3.8, 0.3, 3.8), marble)
+	b.prism(Vector3(0, 3.65, 0), Vector3(4.0, 1.1, 4.0), Color("#a04a32") if age < 2 else SLATE)
+	b.cyl(Vector3(0, 0.75, 0), 0.45, 0.8, STONE_DARK)
+	b.extras.append({"kind": "glow", "pos": Vector3(0, 1.8, 0)})
+	b.height = 5.0
+
+
+## One 3 m wall segment running along local X (the view turns it to its line).
+static func _wall(b: _Builder, age: int, gate: bool) -> void:
+	var seg := 3.0
+	if age >= 2:
+		if gate:
+			for x: float in [-1.1, 1.1]:
+				b.box(Vector3(x, 0, 0), Vector3(0.9, 4.2, 1.6), STONE)
+				b.box(Vector3(x, 4.2, 0), Vector3(1.1, 0.5, 1.8), STONE_DARK)
+			b.box(Vector3(0, 2.8, 0), Vector3(1.4, 1.4, 1.4), STONE)
+			b.box(Vector3(0, 0, 0.1), Vector3(1.3, 2.8, 0.2), DARK_WOOD)
+			b.box(Vector3(0, 3.0, 0.72), Vector3(0.9, 1.0, 0.05), b.color)
+		else:
+			b.box(Vector3.ZERO, Vector3(seg, 3.2, 1.2), STONE)
+			for k in 3:
+				b.box(Vector3(-1.0 + k * 1.0, 3.2, 0), Vector3(0.55, 0.5, 1.2), STONE_DARK)
+		b.height = 4.5
+		return
+	if gate:
+		for x: float in [-1.2, 1.2]:
+			b.cyl(Vector3(x, 0, 0), 0.32, 4.4, WOOD)
+		b.box(Vector3(0, 3.6, 0), Vector3(3.0, 0.3, 0.4), DARK_WOOD)
+		b.box(Vector3(0, 0, 0), Vector3(2.0, 2.6, 0.18), DARK_WOOD)
+		b.box(Vector3(0, 3.95, 0.22), Vector3(1.0, 0.6, 0.04), b.color)
+		b.height = 4.6
+		return
+	for k in 7:
+		var x := -seg * 0.5 + 0.21 + k * 0.43
+		var h := 2.9 + 0.25 * float((k * 5 + 3) % 3)
+		b.cyl(Vector3(x, 0, 0), 0.22, h, WOOD if k % 2 == 0 else DARK_WOOD)
+		b.prism(Vector3(x, h, 0), Vector3(0.44, 0.4, 0.44), WOOD)
+	b.box(Vector3(0, 1.8, 0.24), Vector3(seg, 0.14, 0.08), DARK_WOOD)
+	b.height = 3.6
+
 
 
 ## Rectangular house of kit walls: w and d in metres (multiples of 2).
