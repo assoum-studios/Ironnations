@@ -45,6 +45,9 @@ var stuck_goal := Vector2.INF  # progress check: give up a move that makes no he
 var stuck_best := INF
 var stuck_t := 0.0
 var stat_age: int = -1           # age whose stats the unit currently has
+var route_sid: int = -1          # trade cart: the Settlement at the far end of its route
+var to_capital := true           # trade cart: heading to the Capital
+var cart_wait: float = 0.0       # trade cart: pause left at a route end
 
 
 func at_target() -> bool:

@@ -71,6 +71,16 @@ func unit_stats(pid: int, type: String) -> Dictionary:
 		if e.classes.has(out.cls) or e.classes.has("all"):
 			out.speed *= 1.0 + float(e.value)
 	out.speed *= p.nation_mod("speed_mult", "class", out.cls)
+	# Monuments (brief 11)
+	var ex: Expansion = gs.expansion
+	out.speed *= ex.effect(pid, "speed_all", 1.0)
+	if type == "trade_cart":
+		out.speed *= ex.effect(pid, "trade_cart_speed_mult", 1.0)
+	if out.cls != "civilian":
+		out.attack *= ex.effect(pid, "new_unit_attack_mult", 1.0)
+		out.hp *= ex.effect(pid, "new_unit_hp_mult", 1.0)
+	if p.defeated:
+		out.can_capture = false
 	return out
 
 
@@ -100,7 +110,7 @@ func display_name(u: SimUnit) -> String:
 
 ## Everyone is at war until diplomacy arrives (milestone 5).
 func hostile(a: int, b: int) -> bool:
-	return a != b and a >= 0 and b >= 0 and not gs.player(a).defeated and not gs.player(b).defeated
+	return a != b and a >= 0 and b >= 0 and not gs.allied(a, b)
 
 
 # --- Damage ----------------------------------------------------------------------
@@ -282,7 +292,8 @@ func _tick_fighter(u: SimUnit, dt: float) -> void:
 		t = 0.0   # the target just died: look for the next one at once, a bit further out
 	if t <= 0.0:
 		t = RETARGET_S
-		if not u.ordered_target and not busy_with_order and u.is_military() and u.state not in [SimUnit.State.BUILDING, SimUnit.State.WORKING]:
+		var leftover := gs.player(u.owner).defeated and gs.time_s - u.last_hit_s > 6.0
+		if not leftover and not u.ordered_target and not busy_with_order and u.is_military() and u.state not in [SimUnit.State.BUILDING, SimUnit.State.WORKING]:
 			var sight: float = SIGHT.get(u.stance, 12.0)
 			sight = maxf(sight, u.attack_range + 1.0)
 			if lost and u.stance != "hold":
@@ -356,6 +367,8 @@ func _tick_towers(dt: float) -> void:
 			_tower_cd[b.id] = cd
 			continue
 		var r := float(atk.range_m)
+		if b.type == "lookout":
+			r *= gs.expansion.effect(b.owner, "range_mult:lookout", 1.0)
 		var tgt := nearest_enemy_unit(b.owner, b.pos, r + b.footprint * 0.5, true)
 		if tgt == null:
 			_tower_cd[b.id] = 0.3
@@ -408,8 +421,8 @@ func _tick_health(dt: float) -> void:
 		u.hp = minf(u.max_hp, u.hp + rate * dt)
 
 
-## Basic Settlement capture (brief 6.1). Milestone 4 adds the Capital hold
-## countdown, flag-swap moment and full transfer rules.
+## Settlement capture (brief 6.3): eligible units in the ring of a weakened,
+## undefended Settlement take it after capture_time_s.
 func _tick_capture(dt: float) -> void:
 	var sb: Dictionary = DataDB.balance().settlements
 	for s in gs.buildings.duplicate():

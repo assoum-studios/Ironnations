@@ -39,6 +39,8 @@ var _next_id: int = 1
 var _by_id := {}
 var _accum: float = 0.0
 var combat: CombatSystem
+var expansion: Expansion
+var winners: Array[int] = []     # every winner (allies win together)
 var nav := NavGrid.new()
 var winner: int = -1             # winning player, or -1
 var over := false                # match finished (victory or the human's defeat)
@@ -53,6 +55,7 @@ static func create(m: MapData, cfg: MatchConfig) -> GameState:
 	gs.map = m
 	gs.tick_dt = 1.0 / float(DataDB.balance().match.simulation_hz)
 	gs.combat = CombatSystem.new(gs)
+	gs.expansion = Expansion.new(gs)
 	gs.nav.setup(m.half())
 	var colors: Array = DataDB.player_colors()
 	var nations := ["romans", "arabs", "chinese"]
@@ -82,6 +85,7 @@ static func create(m: MapData, cfg: MatchConfig) -> GameState:
 			p.age_reached_s.append(0.0)
 		var cap := gs._add_building(i, "settlement", m.starts[i], true)
 		cap.is_capital = true
+		cap.capital_of = i
 		cap.max_hp *= float(DataDB.balance().settlements.capital_health_mult)
 		cap.hp = cap.max_hp
 		for w in 6:
@@ -198,7 +202,7 @@ func _unit_pop(unit_id: String) -> int:
 func settlement_limit(pid: int) -> int:
 	if players[pid].no_limits:
 		return 99
-	return DataDB.settlement_limit(players[pid].civics_done, false)
+	return DataDB.settlement_limit(players[pid].civics_done, expansion.has_hall_of_laws(pid))
 
 
 func border_radius(pid: int) -> float:
@@ -214,6 +218,7 @@ func cap(pid: int, res: String) -> float:
 	var base := float(r.base_cap_per_age[p.age])
 	var mult := 1.0 + float(p.cap_research_mult.get(res, 0.0))
 	mult *= p.nation_mod("cap_mult", "resource", res)
+	mult += expansion.gather_bonus(pid, res)
 	var raise := float(DataDB.raw.resources.gather_building_bonus.cap_raise)
 	for b in buildings:
 		if b.owner == pid and b.complete and BOOST_TYPES.get(b.type, "") == res:
@@ -241,7 +246,12 @@ func building_cost(pid: int, type: String) -> Dictionary:
 
 
 func unit_cost(pid: int, unit_id: String) -> Dictionary:
-	return DataDB.unit_cost(unit_id, players[pid].age)
+	var c := DataDB.unit_cost(unit_id, players[pid].age)
+	var m := expansion.effect(pid, "unit_cost:gunpowder_and_siege", 1.0)
+	if m != 1.0 and String(DataDB.unit_line(unit_id).get("class", "")) in ["siege", "gunpowder"]:
+		for k in c:
+			c[k] = int(round(float(c[k]) * m))
+	return c
 
 
 func research_cost(pid: int, rid: String) -> Dictionary:
@@ -433,6 +443,8 @@ func _resource_node_for(type: String, p: Vector2) -> int:
 ## Builds immediately-paid construction and sends the builders.
 ## Returns {ok: bool, reason: String, id: int}.
 func place_building(pid: int, type: String, p: Vector2, builder_ids: Array = []) -> Dictionary:
+	if type == "monument":
+		return {"ok": false, "reason": "Choose a Monument"}
 	var err := placement_error(pid, type, p)
 	if err != "":
 		return {"ok": false, "reason": err, "id": -1}
@@ -447,7 +459,25 @@ func place_building(pid: int, type: String, p: Vector2, builder_ids: Array = [])
 	return {"ok": true, "reason": "", "id": b.id}
 
 
-func _add_building(pid: int, type: String, p: Vector2, complete: bool) -> SimBuilding:
+## Places a Monument site (brief 11): unique on the map, 1 per Settlement.
+func place_monument(pid: int, mid: String, p: Vector2, builder_ids: Array = []) -> Dictionary:
+	var err := expansion.monument_error(pid, mid)
+	if err == "":
+		err = placement_error(pid, "monument", p, false)
+	if err != "":
+		return {"ok": false, "reason": err}
+	var cost := expansion.monument_cost(pid, mid)
+	_pay(pid, cost)
+	var b := _add_building(pid, "monument", p, false, mid)
+	b.paid = cost
+	for uid in builder_ids:
+		var u := get_unit(uid)
+		if u != null and u.owner == pid and u.type == "worker":
+			_send_to_build(u, b)
+	return {"ok": true, "reason": "", "id": b.id}
+
+
+func _add_building(pid: int, type: String, p: Vector2, complete: bool, variant := "") -> SimBuilding:
 	var d := DataDB.building(type)
 	var b := SimBuilding.new()
 	b.id = _new_id()
@@ -458,9 +488,11 @@ func _add_building(pid: int, type: String, p: Vector2, complete: bool) -> SimBui
 	if type == "gate":
 		d = DataDB.building("wall")
 	b.max_hp = float(d.hp) * players[pid].nation_mod("building_hp_mult", "building", type)
+	b.variant = variant
 	b.complete = complete
 	b.progress = 1.0 if complete else 0.0
 	b.hp = b.max_hp if complete else b.max_hp * 0.1
+	expansion.apply_building_hp(b)
 	if type == "settlement":
 		b.settlement_id = b.id
 		var cities: Array = DataDB.nation(players[pid].nation).get("cities", [])
@@ -501,8 +533,8 @@ func demolish(bid: int) -> Dictionary:
 		return {"ok": false, "reason": "The Capital can never be destroyed"}
 	if b.type == "settlement":
 		for o in buildings:
-			if o != b and o.settlement_id == b.id and o.owner == b.owner:
-				return {"ok": false, "reason": "Demolish its buildings first"}
+			if o != b and o.settlement_id == b.id and o.owner == b.owner and String(DataDB.building(o.type).get("category", "")) in ["economy", "special"]:
+				return {"ok": false, "reason": "First demolish its economy buildings, Shrine and Monument"}
 	var fraction := float(DataDB.balance().construction.demolish_refund if b.complete else DataDB.balance().construction.cancel_refund)
 	_refund(b.owner, b.paid, fraction)
 	for q in b.queue:
@@ -524,6 +556,10 @@ func _remove_building(b: SimBuilding, reason: String) -> void:
 	_by_id.erase(b.id)
 	nav.rebuild(buildings)
 	building_removed.emit(b, reason)
+	if b.type == "monument" and b.complete:
+		expansion.refresh()
+		if reason == "destroyed":
+			notice.emit(b.owner, "%s was destroyed: its bonus is lost" % DataDB.monument(b.variant).get("name", "Monument"))
 	if (b.type == "settlement" or b.type == "shrine" or b.type == "bastion") and b.complete:
 		_update_push()
 		borders_changed.emit()
@@ -540,10 +576,14 @@ func damage_building(bid: int, amount: float) -> void:
 		_remove_building(b, "destroyed")
 
 
-# --- Capture and defeat (basic; milestone 4 adds the Capital hold countdown) -----
+# --- Capture and defeat (brief 5.4, 6.2, 6.3) ----------------------------------------
 
-func capture_settlement(sb: SimBuilding, pid: int) -> void:
+## A Settlement changes hands with every economy and special building of its
+## land; military and defensive buildings are destroyed; walls change owner.
+## silent = part of a mass capture (Capital hold): no notices.
+func capture_settlement(sb: SimBuilding, pid: int, silent := false) -> void:
 	var old := sb.owner
+	var count_before := settlements_of(old).size()
 	for u in garrisoned_in(sb.id):
 		ungarrison_unit(u)
 	sb.owner = pid
@@ -558,8 +598,6 @@ func capture_settlement(sb: SimBuilding, pid: int) -> void:
 		match String(DataDB.building("wall" if b.type == "gate" else b.type).get("capture_rule", "transfer")):
 			"destroy":
 				_remove_building(b, "destroyed")
-			"keep":
-				pass
 			_:
 				for u in units:
 					if u.task_id == b.id:
@@ -569,42 +607,76 @@ func capture_settlement(sb: SimBuilding, pid: int) -> void:
 				b.owner = pid
 				b.queue.clear()
 				b.research = {}
-				b.scholars = 0
+				b.rally = Vector2.INF
 	nav.rebuild(buildings)
 	_update_push()
+	expansion.on_settlement_captured(sb, old, pid, count_before)
+	expansion.refresh()
 	building_captured.emit(sb, old)
-	notice.emit(pid, "%s captured!" % sb.name)
-	notice.emit(old, "%s has fallen" % sb.name)
+	if not silent:
+		notice.emit(pid, "%s captured!" % sb.name)
+		notice.emit(old, "%s has fallen" % sb.name)
 	borders_changed.emit()
 	if settlements_of(old).is_empty():
 		defeat(old)
 
 
-## A nation with no Settlement left is out (its remaining units and buildings
-## are removed; milestone 4 handles leftovers in detail).
+## True when a and b are allies (same team, diplomacy arrives in milestone 5).
+func allied(a: int, b: int) -> bool:
+	return a == b or (players[a].team >= 0 and players[a].team == players[b].team)
+
+
+## A nation with no Settlement left (or whose Capital was held) is out.
+## Its leftover units stay where they are, idle: they cannot capture and only
+## fight back if attacked (brief 6.3). Its other buildings are destroyed.
 func defeat(pid: int) -> void:
 	var p := players[pid]
 	if p.defeated:
 		return
 	p.defeated = true
+	expansion.holds.erase(pid)
 	for u in units.duplicate():
-		if u.owner == pid:
-			kill_unit(u)
+		if u.owner != pid:
+			continue
+		if u.state == SimUnit.State.GARRISONED:
+			ungarrison_unit(u)
+		_set_idle(u)
+		u.flee_from = -1
+		u.route_sid = -1
+		u.can_capture = false
+		u.stance = "defensive"
 	for b in buildings.duplicate():
 		if b.owner == pid:
 			_remove_building(b, "destroyed")
 	player_defeated.emit(pid)
 	if sandbox:
 		return
+	_check_victory()
+
+
+## Win: every non-allied nation is defeated; allies left together all win.
+func _check_victory() -> void:
 	var alive: Array[int] = []
 	for o in players:
 		if not o.defeated:
 			alive.append(o.id)
-	if alive.size() == 1:
+	var together := not alive.is_empty()
+	for a in alive:
+		if not allied(a, alive[0]):
+			together = false
+	var human_out := false
+	for o in players:
+		if o.human and o.defeated:
+			human_out = true
+	if together:
+		winners = alive
 		winner = alive[0]
+		for a in alive:
+			if players[a].human:
+				winner = a
 		over = true
 		match_over.emit(winner)
-	elif players[pid].human:
+	elif human_out and not over:
 		over = true
 		match_over.emit(-1)
 
@@ -1022,7 +1094,11 @@ func train_error(bid: int, unit_id: String) -> String:
 	elif int(ud.get("age", 0)) > players[b.owner].age:
 		return "Requires %s" % DataDB.age(int(ud.age)).name
 	if unit_id == "trade_cart":
-		return "Arrives in a later update"
+		var lim := expansion.cart_limit(b.owner)
+		if lim == 0:
+			return "Carts need a Settlement besides the Capital"
+		if expansion.cart_count(b.owner) >= lim:
+			return "Limit: 1 cart per Settlement besides the Capital (%d)" % lim
 	if unit_id == "general":
 		var n := units_of(b.owner, "general").size()
 		for o in buildings:
@@ -1115,7 +1191,7 @@ func start_research(bid: int, rid: String) -> Dictionary:
 	var b := get_building(bid)
 	var cost := research_cost(b.owner, rid)
 	_pay(b.owner, cost)
-	var t := float(DataDB.age(int(DataDB.research(rid).age)).research_time_s)
+	var t := float(DataDB.age(int(DataDB.research(rid).age)).research_time_s) * expansion.effect(b.owner, "research_time_mult", 1.0)
 	b.research = {"id": rid, "t_left": t, "total": t, "cost": cost, "advance": false}
 	return {"ok": true, "reason": ""}
 
@@ -1207,6 +1283,7 @@ func tick() -> void:
 		return
 	_tick_units(dt)
 	combat.tick(dt)
+	expansion.tick(dt)
 	_tick_buildings(dt)
 	market.tick(dt)
 	_update_income()
@@ -1268,6 +1345,9 @@ func step_unit(u: SimUnit, dt: float, goal: Vector2, chase: bool) -> bool:
 			goal = d
 	var to := goal - u.pos
 	var spd := u.group_speed if u.group_speed > 0.0 else u.speed
+	var road := expansion.effect(u.owner, "speed_mult_own_land", 1.0)
+	if road > 1.0 and territory_owner(u.pos) == u.owner:
+		spd *= road
 	var step := spd * dt
 	if to.length() <= step:
 		u.pos = goal
@@ -1410,6 +1490,9 @@ func _finish_training(b: SimBuilding, unit_id: String) -> void:
 	if b.rally != Vector2.INF:
 		exit_dir = (b.rally - b.pos).normalized()
 	var u := _spawn_unit(b.owner, unit_id, b.pos + exit_dir * (b.footprint * 0.5 + 1.2))
+	if unit_id == "trade_cart":
+		expansion.on_cart_spawned(u)
+		return
 	if b.rally != Vector2.INF:
 		var rb := building_at(b.rally)
 		if rb != null and rb.owner == b.owner and u.type == "worker" and (not rb.complete or GATHER_TYPES.has(rb.type)):
@@ -1455,6 +1538,9 @@ func _on_completed(b: SimBuilding, emit_done: bool) -> void:
 		_set_idle(u)
 		if GATHER_TYPES.has(b.type):
 			_send_to_work(u, b)
+	if b.type == "monument" and b.variant != "":
+		expansion.on_monument_completed(b)
+		expansion.refresh()
 	if emit_done:
 		building_completed.emit(b)
 	if b.type == "settlement" or b.type == "shrine" or b.type == "bastion":
@@ -1490,6 +1576,10 @@ func _update_income() -> void:
 			elif b.type == "scholar_hall":
 				raw.insight += float(b.scholars) * float(r.scholar_rate_per_min)
 				count.insight += b.scholars
+		for k in raw:
+			raw[k] *= 1.0 + expansion.gather_bonus(p.id, k)
+		raw.coin += expansion.trade_income(p.id)
+		count.coin += expansion.cart_count(p.id) if raw.coin > 0.0 else 0
 		p.raw_income = raw
 		p.gatherers = count
 		var inc := {}
@@ -1502,6 +1592,7 @@ func _update_income() -> void:
 
 func spread_mult(pid: int) -> float:
 	var m := players[pid].nation_mod("bazaar_spread_mult")
+	m *= expansion.effect(pid, "bazaar_spread_mult", 1.0)
 	for e in players[pid].mods.get("bazaar_spread_mult", []):
 		m *= float(e.value)
 	return m

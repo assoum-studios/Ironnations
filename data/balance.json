@@ -100,7 +100,8 @@
   },
   "trade_carts": {
     "per_non_capital_settlement": 1,
-    "coin_per_trip_per_100m": 22,
+    "coin_per_trip_at_100m": 70,
+    "_trip_comment": "Coin per one-way trip = coin_per_trip_at_100m * (route length / 100 m)^2, so longer routes pay more per minute.",
     "speed_m_s": 3.5,
     "kings_road_coin_mult": 1.25,
     "great_railway_speed_mult": 2.0

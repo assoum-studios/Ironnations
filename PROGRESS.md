@@ -6,7 +6,9 @@ Read `docs/M4_NOTES.md` first. Owner's go-ahead for M4: one test APK via GitHub 
 ## Milestone 4 checklist (update after each part)
 - [x] Part 3 test tools: `scripts/core/test_tools.gd` (one switch `ENABLED`): cheat button "+100k (test)" in the match (100k of every resource, no pop/Settlement limit), "Sandbox (test)" on the main menu (only the human player, no win/lose; flag `--sandbox`), FPS counter always on in test builds. Tests `tests/test_tools.gd`.
 - [ ] Part 1 look and weak spots: look in normal matches, Dawn/Bronze buildings, melee spacing, sounds, draw calls, Powder+ check.
-- [ ] Part 2 M4 rules: Settlement rules, capture, Capital hold, defeat/allied victory, Bazaar + trade carts, Scholar Hall/Insight, Monuments, tests.
+- [x] Part 2a M4 rules in the sim (`scripts/sim/expansion.gd` + hooks in game_state/combat/economy_bot): Settlement limit + Hall of Laws, demolish rule (economy/special first), capture transfer/destroy/walls change owner, Capital hold countdown (brackets 60/120/180 s, retake stops it, end = all Settlements to captor + defeat), leftovers stay idle and cannot capture, allied victory (`PlayerState.team`, `gs.winners`), trade carts (limit 1 per non-capital Settlement, auto-route farthest, income = rate model in Coin cap, raidable), Monuments (unique forever, race refund 50%, effects incl. Powder/Steam ones, captured with Settlement), bots build Bazaar/carts/Monuments. Tests `tests/test_m4.gd` (21 tests). All 77 tests pass.
+- [ ] Part 2b M4 in the HUD/view: Monument menu, cart panel, Capital countdown, win/lose screen, capture ring + flag swap, Scholar Hall panel, Bazaar polish, Monument and cart models.
+- [ ] (old) Part 2 M4 rules: Settlement rules, capture, Capital hold, defeat/allied victory, Bazaar + trade carts, Scholar Hall/Insight, Monuments, tests.
 - [ ] Final: tools/check.sh passes, one APK via Actions, report to owner.
 
 ## Look sample (after M3, APPROVED by the owner on 26 Dec 2026: "I love it")

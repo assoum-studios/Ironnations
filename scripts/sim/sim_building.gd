@@ -23,6 +23,9 @@ var name: String = ""            # Settlement city name
 var is_capital := false
 var rally := Vector2.INF
 var scholars: int = 0
+var variant: String = ""         # Monument id for a Monument
+var capital_of: int = -1         # player whose Capital this is (-1 = not a Capital)
+var hp_mult: float = 1.0         # Monument health bonus currently applied
 
 
 func is_settlement() -> bool:
@@ -37,4 +40,4 @@ func to_dict() -> Dictionary:
 	return {"id": id, "type": type, "owner": owner, "pos": [pos.x, pos.y], "settlement_id": settlement_id,
 		"hp": hp, "progress": progress, "complete": complete, "workers": workers.duplicate(),
 		"queue": queue.duplicate(true), "research": research.duplicate(true), "name": name,
-		"is_capital": is_capital, "scholars": scholars, "node_index": node_index}
+		"is_capital": is_capital, "variant": variant, "capital_of": capital_of, "scholars": scholars, "node_index": node_index}

@@ -28,10 +28,46 @@ func update(dt: float) -> void:
 
 func think() -> void:
 	var p := gs.player(pid)
+	if p.defeated:
+		return
 	_research_and_advance(p)
 	_trade(p)
 	_train_workers(p)
 	_use_idle_workers(p)
+	_carts_and_monuments(p)
+
+
+## Milestone 4: a trade cart per extra Settlement, and a Monument when rich.
+func _carts_and_monuments(p: PlayerState) -> void:
+	var ex := gs.expansion
+	if ex.cart_count(pid) < ex.cart_limit(pid):
+		for b in gs.buildings_of(pid, "bazaar"):
+			if gs.train_error(b.id, "trade_cart") == "":
+				gs.train(b.id, "trade_cart")
+				break
+	if p.age < 1 or not gs.idle_workers(pid).size() > 0:
+		return
+	for b in gs.buildings_of(pid, "monument"):
+		if not b.complete:
+			return
+	for m in DataDB.monuments():
+		if int(m.age) > p.age or ex.monument_error(pid, m.id) != "":
+			continue
+		var cost := ex.monument_cost(pid, m.id)
+		var rich := true
+		for k in cost:
+			if float(p.stock.get(k, 0.0)) < float(cost[k]) * 1.6:
+				rich = false
+		if not rich:
+			continue
+		var spot := find_spot("monument")
+		if spot == Vector2.INF:
+			return
+		var ids: Array = []
+		for u in gs.idle_workers(pid).slice(0, 3):
+			ids.append(u.id)
+		gs.place_monument(pid, m.id, spot, ids)
+		return
 
 
 func _research_and_advance(p: PlayerState) -> void:
@@ -205,6 +241,8 @@ func _wanted_buildings(p: PlayerState) -> Array[String]:
 		out.insert(0, "scholar_hall")
 	if p.age >= 1 and gs.settlements_of(pid).size() < mini(gs.settlement_limit(pid), 2):
 		out.insert(0, "settlement")
+	if gs.settlements_of(pid).size() >= 2 and _count("bazaar") == 0:
+		out.append("bazaar")
 	if _count("timber_yard") == 0:
 		out.append("timber_yard")
 	if _count("mill") == 0:
