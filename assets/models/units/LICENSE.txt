@@ -1,0 +1,4 @@
+Baked from CC0 (public domain) models by Quaternius:
+- Low-poly RPG Characters: https://opengameart.org/content/lowpoly-rpg-characters
+- Low-poly Animated Farm Animals (horse): https://opengameart.org/content/lowpoly-animated-farm-animal-pack
+Re-bake with tools/units/make_unit_textures.py and tools/units/bake_units.gd (see those files).

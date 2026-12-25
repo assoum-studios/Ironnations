@@ -139,7 +139,7 @@ def main():
             continue
         if a.source != "all" and not p["name"].startswith(a.source):
             continue
-        if p["milestone"] > a.max_milestone:
+        if p["milestone"] > a.max_milestone or p.get("manual"):
             continue
         try:
             page = get(p["page"])
