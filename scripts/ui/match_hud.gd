@@ -551,6 +551,7 @@ func _watch_attacks(dt: float) -> void:
 		_alert_pos = u.pos
 		_alert_t = 6.0
 		_alert.reset_size()
+		Sfx.play("horn", -3.0, 0.0)
 		return
 
 
@@ -667,6 +668,7 @@ func _card(title: String, tex: Texture2D, sub: String, enabled: bool, on_press: 
 		tr.modulate = Color(0.55, 0.55, 0.55, 0.9)
 	b.pressed.connect(func() -> void:
 		_press_fx(b)
+		Sfx.play("ui_click", -4.0)
 		on_press.call())
 	return b
 
@@ -1254,6 +1256,7 @@ func _build_market() -> void:
 
 func open_market() -> void:
 	_market.visible = true
+	Sfx.play("ui_open", -4.0)
 	_refresh_market()
 
 
@@ -1300,6 +1303,8 @@ func _do_trade(good: String, buy: bool) -> void:
 	var r := state.trade(pid, good, buy)
 	if not r.ok:
 		toast(r.reason, Color("#ff9c84"))
+	else:
+		Sfx.play("coin", -5.0)
 	_refresh_market()
 
 
@@ -1480,6 +1485,8 @@ func _build_toast_and_banner() -> void:
 
 
 func toast(text: String, color: Color = Color.WHITE) -> void:
+	if color == Color("#ff9c84"):
+		Sfx.play("ui_error", -6.0, 0.0)
 	_toast.text = text
 	_toast.add_theme_color_override("font_color", color)
 	if _toast_tw != null:

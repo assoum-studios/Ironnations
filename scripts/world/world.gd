@@ -84,6 +84,7 @@ func _ready() -> void:
 	cam.set_bounds(Rect2(-h, -h, h * 2.0, h * 2.0))
 	cam.set_height_source(func(p: Vector2) -> float: return maxf(map.height_at(p), 0.0))
 	cam.focus_on(map.starts[0] + (-map.starts[0]).normalized() * 6.0)
+	_setup_sfx()
 
 	gestures = GestureRecognizer.new()
 	gestures.name = "Gestures"
@@ -108,6 +109,44 @@ func _ready() -> void:
 		cam.focus_on(state.capital_of(pid).pos + Vector2(5, 19))
 		cam.set_distance(50.0)
 	world_ready.emit(t1 - t0, t2 - t1)
+
+
+## Battle sounds follow the sim's events, quieter away from the camera focus.
+func _setup_sfx() -> void:
+	var sfx := Sfx.new()
+	sfx.name = "Sfx"
+	add_child(sfx)
+	sfx.focus_fn = func() -> Vector2: return Vector2(cam.position.x, cam.position.z)
+	state.strike.connect(func(uid: int) -> void:
+		var u := state.get_unit(uid)
+		if u != null:
+			Sfx.play_at("clash", u.pos, -4.0))
+	state.shot.connect(func(from: Vector2, _to: Vector2, kind: String, _p: int) -> void:
+		var snd := "bow"
+		if kind == "siege":
+			snd = "cannon"
+		elif kind == "line_infantry":
+			snd = "musket"
+		Sfx.play_at(snd, from, -6.0 if snd == "bow" else -2.0))
+	state.unit_died.connect(func(u: SimUnit) -> void: Sfx.play_at("fall", u.pos, -6.0))
+	state.building_removed.connect(func(b: SimBuilding, reason: String) -> void:
+		if reason != "demolished" and reason != "cancelled":
+			Sfx.play_at("collapse", b.pos))
+	state.building_completed.connect(func(b: SimBuilding) -> void:
+		if b.owner == pid:
+			Sfx.play("build_done", -6.0))
+	state.age_advanced.connect(func(p: int, _a: int) -> void:
+		if p == pid:
+			Sfx.play("chime"))
+	state.research_finished.connect(func(p: int, _r: String, _b: int) -> void:
+		if p == pid:
+			Sfx.play("chime", -8.0))
+	state.building_captured.connect(func(b: SimBuilding, old: int) -> void:
+		if b.owner == pid or old == pid:
+			Sfx.play("bell", -3.0))
+	state.match_over.connect(func(winner: int) -> void:
+		if not state.sandbox:
+			Sfx.play("fanfare" if winner == pid or state.winners.has(pid) else "defeat", 0.0, 0.0))
 
 
 ## Screenshot helpers: --select=<building type>|workers  --buildmenu

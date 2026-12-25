@@ -337,7 +337,14 @@ func _tick_fighter(u: SimUnit, dt: float) -> void:
 		u.state = SimUnit.State.ATTACKING
 		u.path = PackedVector2Array()
 		u.target = goal
-		gs.step_unit(u, dt, goal, true)
+		var aim := goal
+		if tu != null and u.attack_range < 3.0 and dist < reach + 6.0:
+			# Melee: close in on a spot around the target, not its centre, so attackers
+			# spread out around it.
+			var jitter := (fmod(float(u.id) * 0.618034, 1.0) - 0.5) * 1.6
+			var away := (u.pos - goal).normalized() if dist > 0.01 else Vector2.RIGHT
+			aim = goal + away.rotated(jitter) * reach * 0.75
+		gs.step_unit(u, dt, aim, true)
 		return
 	u.state = SimUnit.State.ATTACKING
 	u.target = u.pos
@@ -486,28 +493,50 @@ func _tick_return_from_flee() -> void:
 
 ## Keep units from standing inside each other (cheap pairwise push in the hash).
 func _separate() -> void:
-	for k in _grid:
-		var arr: Array = _grid[k]
-		if arr.size() < 2:
+	# Pairs in the same and neighbouring cells; soldiers keep a little more room so a
+	# melee reads as a line of fighters rather than a heap.
+	for a in gs.units:
+		var a_busy := a.state == SimUnit.State.WORKING or a.state == SimUnit.State.BUILDING
+		if a_busy:
 			continue
-		for i in arr.size():
-			var a: SimUnit = arr[i]
-			if a.state == SimUnit.State.WORKING or a.state == SimUnit.State.BUILDING:
-				continue
-			for j in range(i + 1, mini(arr.size(), i + 9)):
-				var b: SimUnit = arr[j]
-				var min_d := a.radius() + b.radius()
-				var d := a.pos - b.pos
-				var l2 := d.length_squared()
-				if l2 >= min_d * min_d:
+		var cx := int(floor(a.pos.x / GRID))
+		var cy := int(floor(a.pos.y / GRID))
+		var seen := 0
+		var ra := a.radius()
+		var am := a.is_military()
+		# only the neighbour cells the unit is close to
+		var fx := a.pos.x / GRID - float(cx)
+		var fy := a.pos.y / GRID - float(cy)
+		var x0 := -1 if fx < 0.25 else 0
+		var x1 := 1 if fx > 0.75 else 0
+		var y0 := -1 if fy < 0.25 else 0
+		var y1 := 1 if fy > 0.75 else 0
+		for ox in range(x0, x1 + 1):
+			for oy in range(y0, y1 + 1):
+				var arr: Variant = _grid.get((cx + ox) * 4096 + (cy + oy))
+				if arr == null:
 					continue
-				if l2 < 0.0001:
-					d = Vector2(float((a.id * 37) % 7 - 3), float((b.id * 17) % 7 - 3)).normalized() * 0.01
-					l2 = d.length_squared()
-				var l := sqrt(l2)
-				var push := d / l * (min_d - l) * 0.25
-				if b.state != SimUnit.State.WORKING and b.state != SimUnit.State.BUILDING:
-					a.pos += push
-					b.pos -= push
-				else:
-					a.pos += push * 2.0
+				for b: SimUnit in arr:
+					if b == a or seen > 24:
+						continue
+					var b_busy := b.state == SimUnit.State.WORKING or b.state == SimUnit.State.BUILDING
+					if b.id < a.id and not b_busy:
+						continue   # handled from b's side
+					var min_d := ra + b.radius()
+					if am and b.is_military():
+						min_d *= 1.25
+					var d := a.pos - b.pos
+					var l2 := d.length_squared()
+					if l2 >= min_d * min_d:
+						continue
+					seen += 1
+					if l2 < 0.0001:
+						d = Vector2(float((a.id * 37) % 7 - 3), float((b.id * 17) % 7 - 3)).normalized() * 0.01
+						l2 = d.length_squared()
+					var l := sqrt(l2)
+					var push := d / l * (min_d - l) * 0.3
+					if not b_busy:
+						a.pos += push
+						b.pos -= push
+					else:
+						a.pos += push * 2.0
