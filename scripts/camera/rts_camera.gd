@@ -1,6 +1,7 @@
 class_name RTSCamera
 extends Node3D
-## Fixed-angle strategy camera (brief 15.1): ~45° down, never rotates.
+## Strategy camera (brief 15.1): fixed ~45° pitch. The player can turn it around
+## the focus point (yaw) with a two-finger twist or the compass (owner's note, M4).
 ## The node's position is the ground focus point; the Camera3D child sits
 ## behind and above it at `distance` along the fixed pitch.
 
@@ -82,6 +83,16 @@ func zoom_by(factor: float) -> void:
 func set_distance(d: float) -> void:
 	distance = clampf(d, zoom_min, zoom_max)
 	_update_camera()
+	moved.emit()
+
+
+## Turns the view around the focus point (radians).
+func rotate_by(angle: float) -> void:
+	set_yaw(rotation.y + angle)
+
+
+func set_yaw(yaw: float) -> void:
+	rotation.y = wrapf(yaw, -PI, PI)
 	moved.emit()
 
 

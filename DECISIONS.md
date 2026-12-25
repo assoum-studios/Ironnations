@@ -45,3 +45,14 @@
 - **Shots/arrows** are visual only: damage is applied at fire time in the sim (deterministic), the projectile just flies to the target.
 - **Asset sources:** the two Quaternius zips were downloaded by hand (fetch URLs 404); they stay out of git in `assets/thirdparty/_src/` (with `.gdignore`), only baked outputs are committed (4.5 MB).
 
+## Look sample (battle beside a town)
+- **Purpose:** owner found the M3 art and UI cheap and asked for a real in-game sample with no AI-generated art. Rules, AI and economy are unchanged. Approved by the owner on 26 Dec 2026 ("I love it"): the whole game is built in this look from M4 on.
+- **Everything in the look kit is made by our own code** (`tools/look/`), so there is no third-party licence to track. Free packs could not be downloaded from the build machine.
+- **Camera now rotates** (two-finger twist, 7 degree dead zone; compass button turns back north). This replaces the fixed-angle rule of the brief at the owner's request.
+- **Who is who:** each player has a strong body colour, a coloured ground ring and coloured roofs/flags; own workers wear straw hats and carry a tool badge; the attack alert names the colour and nation and has a Show button.
+- **Selecting:** All soldiers button, box-select button, army groups 1-3, Retreat; every bottom menu has an X.
+- **Buildings:** from Age of Crowns up they use the look kit. Dawn and Bronze buildings still use the old kit. Later ages reuse the Crowns set until they get their own.
+- **Unit models:** one set for all ages and nations for now; national details are later art work.
+- **Units:** same technique as M3 (bone-matrix textures, one MultiMesh per model), but no colour textures and a lighter far model.
+- **Props around the town** (tents, stalls, houses, braziers) are dressing: they block nobody and are only placed by the sample.
+- **The sample scene is staged:** town, armies and wounds are set up at the start and the rival bots are off. Movement, fighting, damage, alerts and HUD are the game's own.

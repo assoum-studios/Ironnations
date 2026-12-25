@@ -35,15 +35,20 @@ static func build(m: MapData, parent: Node3D, quality: int) -> void:
 	terrain.name = "Terrain"
 	parent.add_child(terrain)
 	var mat := ShaderMaterial.new()
-	mat.shader = load("res://shaders/terrain.gdshader")
-	mat.set_shader_parameter("detail_tex", noise_texture())
+	mat.shader = load("res://assets/look/shaders/terrain.gdshader")
+	mat.set_shader_parameter("albedo_arr", LookKit.albedo_array())
+	mat.set_shader_parameter("normal_arr", LookKit.normal_array())
+	mat.set_shader_parameter("noise_tex", noise_texture())
+	LookKit.ground_material = mat
+	LookKit.set_wear(null, m.half())
+	var weights := _weights(m)
 	var cells := m.res - 1
 	var cz := 0
 	while cz < cells:
 		var cx := 0
 		while cx < cells:
 			var mi := MeshInstance3D.new()
-			mi.mesh = _chunk_mesh(m, cx, cz, mini(cx + CHUNK_CELLS, cells), mini(cz + CHUNK_CELLS, cells))
+			mi.mesh = _chunk_mesh(m, weights, cx, cz, mini(cx + CHUNK_CELLS, cells), mini(cz + CHUNK_CELLS, cells))
 			mi.material_override = mat
 			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			mi.name = "Chunk_%d_%d" % [cx, cz]
@@ -68,10 +73,11 @@ static func _normal_at(m: MapData, ix: int, iz: int) -> Vector3:
 	return Vector3(l - r, 2.0 * m.cell_m, d - u).normalized()
 
 
-static func _chunk_mesh(m: MapData, x0: int, z0: int, x1: int, z1: int) -> ArrayMesh:
+static func _chunk_mesh(m: MapData, weights: PackedColorArray, x0: int, z0: int, x1: int, z1: int) -> ArrayMesh:
 	var verts := PackedVector3Array()
 	var normals := PackedVector3Array()
 	var colors := PackedColorArray()
+	var uv2 := PackedVector2Array()
 	var indices := PackedInt32Array()
 	var w := x1 - x0 + 1
 	for iz in range(z0, z1 + 1):
@@ -80,7 +86,8 @@ static func _chunk_mesh(m: MapData, x0: int, z0: int, x1: int, z1: int) -> Array
 			var p := m.vertex_pos(ix, iz)
 			verts.append(Vector3(p.x, m.heights[i], p.y))
 			normals.append(_normal_at(m, ix, iz))
-			colors.append(_ground_color(m, i))
+			colors.append(weights[i])
+			uv2.append(Vector2(m.tint[i], 0))
 	for z in z1 - z0:
 		for x in x1 - x0:
 			var a := z * w + x
@@ -94,15 +101,40 @@ static func _chunk_mesh(m: MapData, x0: int, z0: int, x1: int, z1: int) -> Array
 	arrays[Mesh.ARRAY_VERTEX] = verts
 	arrays[Mesh.ARRAY_NORMAL] = normals
 	arrays[Mesh.ARRAY_COLOR] = colors
+	arrays[Mesh.ARRAY_TEX_UV2] = uv2
 	arrays[Mesh.ARRAY_INDEX] = indices
 	var mesh := ArrayMesh.new()
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
 	return mesh
 
 
+## Ground type per vertex as soft blend weights: r dirt, g rock, b river bed or sand, a forest floor.
+static func _weights(m: MapData) -> PackedColorArray:
+	var hard := PackedColorArray()
+	hard.resize(m.ground.size())
+	for i in m.ground.size():
+		match int(m.ground[i]):
+			MapData.Ground.DIRT: hard[i] = Color(0.75, 0, 0, 0)
+			MapData.Ground.SAND: hard[i] = Color(0.9, 0, 0.3, 0)
+			MapData.Ground.ROCK: hard[i] = Color(0.45, 0.8, 0, 0)
+			MapData.Ground.RIVERBED: hard[i] = Color(0.6, 0, 1, 0)
+			MapData.Ground.FOREST_FLOOR: hard[i] = Color(0.15, 0, 0, 1)
+			_: hard[i] = Color(0, 0, 0, 0)
+	var out := PackedColorArray()
+	out.resize(hard.size())
+	for z in m.res:
+		for x in m.res:
+			var c := Color(0, 0, 0, 0)
+			for dz in [-1, 0, 1]:
+				for dx in [-1, 0, 1]:
+					c += hard[m.index(clampi(x + dx, 0, m.res - 1), clampi(z + dz, 0, m.res - 1))]
+			out[m.index(x, z)] = c / 9.0
+	return out
+
+
 static func _water_material() -> ShaderMaterial:
 	var mat := ShaderMaterial.new()
-	mat.shader = load("res://shaders/water.gdshader")
+	mat.shader = load("res://assets/look/shaders/water.gdshader")
 	mat.set_shader_parameter("noise_tex", noise_texture())
 	return mat
 
@@ -163,50 +195,115 @@ static func _build_water(m: MapData, parent: Node3D) -> void:
 		parent.add_child(mi)
 
 
+## Map decorations drawn with the look kit, in 64 m chunks so off-screen ones cost nothing.
 static func _build_decorations(m: MapData, parent: Node3D, quality: int) -> void:
-	var by_kind := {}
-	for d in m.decorations:
-		if not by_kind.has(d.kind):
-			by_kind[d.kind] = []
-		by_kind[d.kind].append(d)
-	# Low quality drops the smallest props to save fill-rate.
-	if quality == 0:
-		by_kind.erase("grass")
-		by_kind.erase("flowers")
 	var decor := Node3D.new()
 	decor.name = "Decorations"
 	parent.add_child(decor)
-	var shadows: Array = []
-	for kind in by_kind:
-		var list: Array = by_kind[kind]
-		var mm := MultiMesh.new()
-		mm.transform_format = MultiMesh.TRANSFORM_3D
-		mm.mesh = DecorMeshes.get_mesh(kind)
-		mm.instance_count = list.size()
-		for i in list.size():
-			var d: Dictionary = list[i]
-			var p: Vector2 = d.pos
-			var s: float = d.scale
-			var xb := Basis(Vector3.UP, d.rot).scaled(Vector3(s, s, s))
-			mm.set_instance_transform(i, Transform3D(xb, Vector3(p.x, m.height_at(p) - 0.05, p.y)))
-			if kind in TREE_KINDS or kind == "ore_rock":
-				shadows.append(Transform3D(Basis(Vector3.UP, d.rot).scaled(Vector3(s * 1.5, 1.0, s * 1.1)), Vector3(p.x + 1.8 * s, m.height_at(p + Vector2(1.8 * s, -0.3 * s)), p.y - 0.3 * s)))
-		var mmi := MultiMeshInstance3D.new()
-		mmi.multimesh = mm
-		mmi.name = "Decor_" + kind
-		var big: bool = kind in TREE_KINDS or kind == "ore_rock" or kind == "rock"
-		mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if (big and quality >= 2) else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		decor.add_child(mmi)
-	# Fake blob shadows when real shadows are off (Low/Medium).
-	if quality < 2 and shadows.size() > 0:
-		var mm := MultiMesh.new()
-		mm.transform_format = MultiMesh.TRANSFORM_3D
-		mm.mesh = DecorMeshes.get_mesh("blob_shadow")
-		mm.instance_count = shadows.size()
-		for i in shadows.size():
-			mm.set_instance_transform(i, shadows[i])
-		var mmi := MultiMeshInstance3D.new()
-		mmi.multimesh = mm
-		mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		mmi.name = "Decor_blob_shadows"
-		decor.add_child(mmi)
+	var groups := {}
+	var k := 0
+	for d in m.decorations:
+		k += 1
+		var kind: String = d.kind
+		var s: float = d.scale
+		var name := ""
+		var tint := Color(1, 1, 1, 1)
+		var r := fposmod(float(d.rot) * 7.31 + float(k) * 0.618, 1.0)
+		match kind:
+			"pine":
+				name = "pine_%d" % (k % 2)
+				tint = Color(0.78 + 0.25 * r, 0.88 + 0.12 * r, 0.80)
+				s *= 1.05
+			"broadleaf", "palm":
+				name = "tree_%d" % (k % 3)
+				tint = Color(0.70, 0.86, 0.62).lerp(Color(1.12, 0.92, 0.55), r * r)
+				s *= 1.02
+			"bush":
+				name = "bush_%d" % (k % 2)
+				tint = Color(0.72, 0.86, 0.60).lerp(Color(1.1, 0.95, 0.6), r)
+			"rock":
+				name = "pile_%d" % (k % 3) if r > 0.45 else "rock_%d" % (k % 3)
+				s *= 0.85
+			"ore_rock":
+				name = "pile_%d" % (k % 3) if r > 0.6 else "rock_%d" % (k % 3)
+				s *= 0.95
+			"flowers":
+				name = "flowers"
+				tint = Color(0.92, 0.96, 0.88).lerp(Color(1.06, 1.0, 0.86), r)
+			"reeds":
+				name = "reeds"
+			_:
+				name = "tuft_tall"
+		_put(groups, m, name, d.pos, d.rot, s, tint)
+	# Boulders and pebbles along the river banks (looks only).
+	var rng := RandomNumberGenerator.new()
+	rng.seed = m.seed_value + 5
+	for line in m.rivers:
+		for i in line.size() - 1:
+			var dirv := (line[i + 1] - line[i]).normalized()
+			var nrm := Vector2(-dirv.y, dirv.x)
+			for side: float in [-1.0, 1.0]:
+				for q in 3:
+					if rng.randf() < 0.45:
+						continue
+					var p := line[i].lerp(line[i + 1], rng.randf()) + nrm * side * (m.river_width_m * 0.5 + rng.randf_range(-0.4, 1.3))
+					if m.in_bounds(p, 2.0):
+						_put(groups, m, "rock_%d" % rng.randi_range(0, 2), p, rng.randf() * TAU, rng.randf_range(0.28, 0.85), Color.WHITE)
+	# Grass and flowers over the whole map; the shader hides them on paths and far away.
+	if quality >= 1:
+		var step := 1.25 if quality >= 2 else 1.9
+		var patch := FastNoiseLite.new()          # flowers grow in patches, not one by one
+		patch.seed = m.seed_value + 9
+		patch.frequency = 0.055
+		var z := -m.half() + 1.0
+		while z < m.half() - 1.0:
+			var x := -m.half() + 1.0
+			while x < m.half() - 1.0:
+				var p := Vector2(x, z) + Vector2(rng.randf(), rng.randf()) * step
+				var idx := m.index(clampi(int((p.x + m.half()) / m.cell_m), 0, m.res - 1), clampi(int((p.y + m.half()) / m.cell_m), 0, m.res - 1))
+				var g := int(m.ground[idx])
+				if g in [MapData.Ground.GRASS, MapData.Ground.FIELD_GRASS, MapData.Ground.FOREST_FLOOR] and m.water[idx] < 0.02:
+					var t := Color(0.72, 0.86, 0.62).lerp(Color(1.12, 0.98, 0.62), rng.randf() * 0.6 + m.tint[idx] * 0.4)
+					var roll := rng.randf()
+					var bloom := 0.42 if patch.get_noise_2d(p.x, p.y) > 0.34 else 0.012
+					if roll < bloom:
+						_put(groups, m, "flowers", p, rng.randf() * TAU, rng.randf_range(0.7, 1.0), Color(0.92, 0.96, 0.88).lerp(Color(1.06, 1.0, 0.86), rng.randf()))
+					elif roll < bloom + 0.07:
+						_put(groups, m, "tuft_tall", p, rng.randf() * TAU, rng.randf_range(0.6, 0.95), t)
+					elif roll < 0.75:
+						_put(groups, m, "tuft", p, rng.randf() * TAU, rng.randf_range(0.65, 1.15), t)
+				x += step
+			z += step
+	for key: String in groups:
+		var name := key.get_slice("|", 0)
+		var list: Array = groups[key]
+		var tree := name.begins_with("tree") or name.begins_with("pine")
+		_chunk(decor, name, list, quality, 0.0, 95.0 if tree else 0.0)
+		if tree:
+			_chunk(decor, name + "_far", list, quality, 95.0, 0.0)
+
+
+static func _put(groups: Dictionary, m: MapData, name: String, p: Vector2, rot: float, s: float, tint: Color) -> void:
+	var key := "%s|%d|%d" % [name, int(floor(p.x / 64.0)), int(floor(p.y / 64.0))]
+	if not groups.has(key):
+		groups[key] = []
+	(groups[key] as Array).append([Transform3D(Basis(Vector3.UP, rot).scaled(Vector3(s, s, s)), Vector3(p.x, m.height_at(p) - 0.04, p.y)), tint])
+
+
+static func _chunk(decor: Node3D, name: String, list: Array, quality: int, from: float, to: float) -> void:
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.use_custom_data = true
+	mm.mesh = LookKit.model(name)
+	mm.instance_count = list.size()
+	for i in list.size():
+		mm.set_instance_transform(i, list[i][0])
+		mm.set_instance_custom_data(i, list[i][1])
+	var mmi := MultiMeshInstance3D.new()
+	mmi.multimesh = mm
+	mmi.name = "D_" + name
+	mmi.visibility_range_begin = from
+	mmi.visibility_range_end = to
+	var small := name in ["tuft", "tuft_tall", "flowers", "reeds"]
+	mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF if small or quality < 1 else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+	decor.add_child(mmi)

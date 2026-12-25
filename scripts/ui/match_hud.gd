@@ -11,7 +11,7 @@ const BUILD_ORDER := ["settlement", "field", "sawpit", "mineshaft", "archive", "
 const MILITARY_ORDER := ["garrison", "paddock", "engine_works", "lookout", "wall", "bastion", "shrine"]
 const AGE_IDS := ["dawn", "bronze", "crowns", "powder", "steam"]
 const STANCES := [["aggressive", "Aggressive"], ["defensive", "Defensive"], ["hold", "Hold"]]
-const CARD := Vector2(158, 176)
+const CARD := Vector2(142, 168)
 
 var ctl: Node            # world.gd (MatchController)
 var state: GameState
@@ -25,6 +25,7 @@ var _speed_btn: Button
 var _pause_btn: Button
 var _panel: PanelContainer
 var _portrait: TextureRect
+var _portrait_frame: PanelContainer
 var _sel_name: Label
 var _sel_info: Label
 var _hp_bar: ProgressBar
@@ -52,6 +53,24 @@ var _sig := ""                        # last rebuilt panel signature
 var _thumbs: Dictionary = {}          # type -> SubViewport
 var _thumb_root: Node
 var _refresh_t := 0.0
+var _compass: Button
+var _needle: TextureRect
+var _compass_moved := 0.0
+var _hold_t := [0, 0, 0]
+var _group_btns: Array = []
+var _army_btn: Button
+var _army_label: Label
+var _select_btn: Button
+var _close_btn: Button
+var _army_row: HBoxContainer
+var _alert: PanelContainer
+var _alert_flag: ColorRect
+var _alert_who: Label
+var _alert_what: Label
+var _alert_pos := Vector2.ZERO
+var _alert_t := 0.0
+var _alert_seen := {}
+var _watch_t := 0.0
 
 
 func setup(controller: Node, s: GameState, local_pid: int) -> void:
@@ -61,14 +80,15 @@ func setup(controller: Node, s: GameState, local_pid: int) -> void:
 	name = "HUD"
 	UIUtil.full_rect(self)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
-	theme = load("res://assets/ui/iron_theme.tres")
+	theme = ForgeStyle.theme()
 	_thumb_root = Node.new()
 	_thumb_root.name = "Thumbs"
 	add_child(_thumb_root)
 	_build_top_bar()
 	_build_selection_panel()
 	_build_minimap()
-	_build_idle_button()
+	_build_side_column()
+	_build_alert()
 	_build_placement_ui()
 	_build_market()
 	_build_confirm()
@@ -88,7 +108,7 @@ func setup(controller: Node, s: GameState, local_pid: int) -> void:
 # --- Helpers -------------------------------------------------------------------
 
 static func icon(icon_name: String) -> Texture2D:
-	return load(ICONS + icon_name + ".png")
+	return ForgeStyle.icon(icon_name)
 
 
 func _label(text: String, size: int, color: Color = IronTheme.PARCHMENT, title := false) -> Label:
@@ -102,11 +122,8 @@ func _label(text: String, size: int, color: Color = IronTheme.PARCHMENT, title :
 	return l
 
 
-func _panel_box(alpha := 0.9) -> StyleBoxFlat:
-	var sb := IronTheme.box(Color(IronTheme.SLATE, alpha), IronTheme.GOLD.darkened(0.15), 3, 14, 18, 12)
-	sb.shadow_color = Color(0, 0, 0, 0.45)
-	sb.shadow_size = 10
-	return sb
+func _panel_box(_alpha := 0.9) -> StyleBox:
+	return ForgeStyle.panel()
 
 
 func _icon_button(icon_name: String, size: float = 96.0) -> Button:
@@ -115,10 +132,10 @@ func _icon_button(icon_name: String, size: float = 96.0) -> Button:
 	b.expand_icon = true
 	b.custom_minimum_size = Vector2(size, size)
 	b.focus_mode = Control.FOCUS_NONE
-	b.add_theme_constant_override("icon_max_width", int(size * 0.7))
+	b.add_theme_constant_override("icon_max_width", int(size * 0.8))
 	b.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	for st: String in ["normal", "hover", "pressed", "disabled"]:
-		var sb: StyleBoxFlat = (get_theme_stylebox(st, "Button") as StyleBoxFlat).duplicate()
+		var sb := (theme.get_stylebox(st, "Button") as StyleBox).duplicate()
 		sb.content_margin_left = 8
 		sb.content_margin_right = 8
 		sb.content_margin_top = 8
@@ -142,41 +159,40 @@ static func _short(res: String) -> String:
 # --- Top bar -------------------------------------------------------------------
 
 func _build_top_bar() -> void:
+	var m := UIUtil.safe_margins(self)
 	var bar := PanelContainer.new()
-	bar.add_theme_stylebox_override("panel", _panel_box(0.86))
-	bar.anchor_left = 0.0
+	bar.add_theme_stylebox_override("panel", ForgeStyle.box("bar", 26, 26, 6))
 	bar.anchor_right = 1.0
-	bar.offset_left = 24 + UIUtil.safe_margins(self).x
-	bar.offset_right = -24 - UIUtil.safe_margins(self).z
-	bar.offset_top = 14
-	bar.offset_bottom = 112
+	bar.offset_left = 22 + m.x
+	bar.offset_right = -246 - m.z
+	bar.offset_top = 12
+	bar.offset_bottom = 100
 	bar.mouse_filter = Control.MOUSE_FILTER_STOP
 	add_child(bar)
 	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 34)
+	row.add_theme_constant_override("separation", 14)
 	bar.add_child(row)
 	for res: String in ["harvest", "lumber", "coin", "ore", "insight"]:
 		row.add_child(_make_chip(res))
-	row.add_child(_vsep())
+		row.add_child(_vsep())
 	var pop := HBoxContainer.new()
 	pop.add_theme_constant_override("separation", 8)
-	var pi := TextureRect.new()
-	pi.texture = icon("pop")
-	pi.custom_minimum_size = Vector2(64, 64)
-	pi.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	pi.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	pop.add_child(pi)
-	_pop_label = _label("0/0", 38)
+	pop.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	pop.alignment = BoxContainer.ALIGNMENT_CENTER
+	pop.add_child(_pic(icon("pop"), 66))
+	_pop_label = _label("0/0", 36)
 	pop.add_child(_pop_label)
 	row.add_child(pop)
-	var spacer := Control.new()
-	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	spacer.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	row.add_child(spacer)
+	row.add_child(_vsep())
+	var age_row := HBoxContainer.new()
+	age_row.add_theme_constant_override("separation", 10)
+	age_row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	age_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	age_row.add_child(_pic(icon("age"), 76))
 	var age_box := VBoxContainer.new()
 	age_box.alignment = BoxContainer.ALIGNMENT_CENTER
 	age_box.add_theme_constant_override("separation", 2)
-	_age_label = _label("Age of Dawn", 36, Color("#F6E7C1"), true)
+	_age_label = _label("Age of Dawn", 33, Color("#F6DFA6"), true)
 	_age_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	age_box.add_child(_age_label)
 	var age_track := ColorRect.new()
@@ -189,20 +205,20 @@ func _build_top_bar() -> void:
 	_age_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	age_track.add_child(_age_bar)
 	age_box.add_child(age_track)
-	row.add_child(age_box)
-	row.add_child(_vsep())
+	age_row.add_child(age_box)
+	row.add_child(age_row)
+	_pause_btn = _icon_button("pause", 98)
+	_place_right(_pause_btn, 132 + m.z, 8)
+	_pause_btn.pressed.connect(func() -> void: ctl.toggle_pause())
 	_speed_btn = Button.new()
 	_speed_btn.text = "1×"
-	_speed_btn.custom_minimum_size = Vector2(110, 74)
+	_speed_btn.custom_minimum_size = Vector2(98, 98)
 	_speed_btn.focus_mode = Control.FOCUS_NONE
+	_speed_btn.add_theme_font_size_override("font_size", 42)
+	_place_right(_speed_btn, 24 + m.z, 8)
 	_speed_btn.pressed.connect(func() -> void: ctl.cycle_speed())
-	row.add_child(_speed_btn)
-	_pause_btn = _icon_button("pause", 74)
-	_pause_btn.pressed.connect(func() -> void: ctl.toggle_pause())
-	row.add_child(_pause_btn)
 	# tooltip under a chip
 	_tooltip = PanelContainer.new()
-	_tooltip.add_theme_stylebox_override("panel", _panel_box(0.95))
 	_tooltip.visible = false
 	_tooltip.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_tooltip_label = _label("", 30)
@@ -210,10 +226,33 @@ func _build_top_bar() -> void:
 	add_child(_tooltip)
 
 
+func _pic(tex: Texture2D, size: float) -> TextureRect:
+	var t := TextureRect.new()
+	t.texture = tex
+	t.custom_minimum_size = Vector2(size, size)
+	t.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	t.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	t.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return t
+
+
+## Pins a control to the right screen edge.
+func _place_right(c: Control, right: float, top: float) -> void:
+	var w := c.custom_minimum_size
+	c.anchor_left = 1.0
+	c.anchor_right = 1.0
+	c.offset_left = -right - w.x
+	c.offset_right = -right
+	c.offset_top = top
+	c.offset_bottom = top + w.y
+	add_child(c)
+
+
 func _vsep() -> Control:
 	var s := ColorRect.new()
-	s.color = Color(IronTheme.GOLD, 0.35)
-	s.custom_minimum_size = Vector2(2, 60)
+	s.color = Color(IronTheme.GOLD, 0.55)
+	s.custom_minimum_size = Vector2(2, 44)
+	s.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	s.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	return s
 
@@ -222,7 +261,7 @@ func _make_chip(res: String) -> Control:
 	var root := Button.new()
 	root.flat = true
 	root.focus_mode = Control.FOCUS_NONE
-	root.custom_minimum_size = Vector2(250, 76)
+	root.custom_minimum_size = Vector2(272, 74)
 	var hb := HBoxContainer.new()
 	hb.add_theme_constant_override("separation", 8)
 	hb.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -230,7 +269,7 @@ func _make_chip(res: String) -> Control:
 	root.add_child(hb)
 	var ic := TextureRect.new()
 	ic.texture = icon(res)
-	ic.custom_minimum_size = Vector2(68, 68)
+	ic.custom_minimum_size = Vector2(72, 72)
 	ic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	ic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	ic.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -240,15 +279,22 @@ func _make_chip(res: String) -> Control:
 	vb.alignment = BoxContainer.ALIGNMENT_CENTER
 	vb.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	hb.add_child(vb)
-	var l := _label("0", 38)
-	vb.add_child(l)
+	var line := HBoxContainer.new()
+	line.add_theme_constant_override("separation", 10)
+	line.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	vb.add_child(line)
+	var nm := _label(String(DataDB.resource(res).name), 30, Color("#e9dcc0"))
+	nm.add_theme_font_override("font", IronTheme.semibold_font())
+	line.add_child(nm)
+	var l := _label("0", 36, Color("#fff6e0"))
+	line.add_child(l)
 	var track := ColorRect.new()
 	track.color = Color(0, 0, 0, 0.55)
-	track.custom_minimum_size = Vector2(160, 10)
+	track.custom_minimum_size = Vector2(160, 6)
 	track.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var fill := ColorRect.new()
 	fill.color = Color("#7fc35a")
-	fill.size = Vector2(0, 10)
+	fill.size = Vector2(0, 6)
 	fill.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	track.add_child(fill)
 	vb.add_child(track)
@@ -297,7 +343,7 @@ func _update_top_bar() -> void:
 		var inc := float(p.income.get(res, 0.0))
 		var f := clampf(inc / cap, 0.0, 1.0) if cap > 0.0 else 0.0
 		var fill: ColorRect = c.fill
-		fill.size = Vector2(160.0 * f, 10)
+		fill.size = Vector2(160.0 * f, 6)
 		var at_cap := unlocked and cap > 0.0 and inc >= cap - 0.5
 		fill.color = Color("#ff9a2e").lerp(Color("#ffd27a"), 0.5 + 0.5 * sin(Time.get_ticks_msec() * 0.006)) if at_cap else Color("#7fc35a")
 	var used := state.pop_used(pid)
@@ -320,13 +366,13 @@ func _update_top_bar() -> void:
 
 func _build_minimap() -> void:
 	var frame := PanelContainer.new()
-	frame.add_theme_stylebox_override("panel", _panel_box(0.9))
+	frame.add_theme_stylebox_override("panel", ForgeStyle.box("minimap", 28, 14, 14))
 	frame.anchor_top = 1.0
 	frame.anchor_bottom = 1.0
 	frame.offset_left = 24 + UIUtil.safe_margins(self).x
-	frame.offset_top = -364
-	frame.offset_right = frame.offset_left + 340
-	frame.offset_bottom = -20
+	frame.offset_top = -346
+	frame.offset_right = frame.offset_left + 328
+	frame.offset_bottom = -18
 	frame.mouse_filter = Control.MOUSE_FILTER_STOP
 	add_child(frame)
 	_minimap = Minimap.new()
@@ -334,19 +380,156 @@ func _build_minimap() -> void:
 	frame.add_child(_minimap)
 
 
-func _build_idle_button() -> void:
-	_idle_btn = _icon_button("idle", 116)
-	_idle_btn.anchor_top = 1.0
-	_idle_btn.anchor_bottom = 1.0
-	_idle_btn.offset_left = 24 + UIUtil.safe_margins(self).x
-	_idle_btn.offset_top = -500
-	_idle_btn.offset_right = _idle_btn.offset_left + 116
-	_idle_btn.offset_bottom = -384
+## Right edge: compass, army groups, all soldiers, idle worker, box select.
+func _build_side_column() -> void:
+	var m := UIUtil.safe_margins(self)
+	var size := 98.0
+	var y := 124.0
+	_compass = _icon_button("compass", size)
+	_compass.icon = null
+	var needle := _pic(icon("compass"), size - 18)
+	needle.position = Vector2(9, 9)
+	needle.size = Vector2(size - 18, size - 18)
+	needle.pivot_offset = needle.size * 0.5
+	_compass.add_child(needle)
+	_needle = needle
+	_place_right(_compass, 24 + m.z, y)
+	_compass.gui_input.connect(_on_compass_input)
+	y += size + 10
+	for i in 3:
+		var g := Button.new()
+		g.text = str(i + 1)
+		g.focus_mode = Control.FOCUS_NONE
+		g.custom_minimum_size = Vector2(size, size)
+		g.add_theme_font_size_override("font_size", 46)
+		_place_right(g, 24 + m.z, y)
+		g.button_down.connect(func() -> void: _hold_t[i] = Time.get_ticks_msec())
+		g.pressed.connect(func() -> void: ctl.use_group(i, Time.get_ticks_msec() - int(_hold_t[i]) > 600))
+		var n := _label("", 24, Color("#f7cf6a"))
+		n.position = Vector2(66, 60)
+		g.add_child(n)
+		_group_btns.append([g, n])
+		y += size + 10
+	_army_btn = _icon_button("army", size)
+	_place_right(_army_btn, 24 + m.z, y)
+	_army_btn.pressed.connect(func() -> void: ctl.select_all_soldiers())
+	_army_label = _badge(_army_btn)
+	_tag(_army_btn, "All soldiers")
+	y += size + 10
+	_idle_btn = _icon_button("worker", size)
+	_place_right(_idle_btn, 24 + m.z, y)
 	_idle_btn.pressed.connect(func() -> void: ctl.select_next_idle())
-	add_child(_idle_btn)
-	_idle_label = _label("0", 32, Color.WHITE)
-	_idle_label.position = Vector2(76, 70)
-	_idle_btn.add_child(_idle_label)
+	_idle_label = _badge(_idle_btn)
+	y += size + 10
+	_select_btn = _icon_button("select", size)
+	_place_right(_select_btn, 24 + m.z, y)
+	_select_btn.pressed.connect(func() -> void: ctl.toggle_select_mode())
+
+
+func _badge(b: Button) -> Label:
+	var l := _label("0", 28, Color("#fff2cf"))
+	l.position = Vector2(b.custom_minimum_size.x - 36, b.custom_minimum_size.y - 44)
+	l.add_theme_constant_override("outline_size", 10)
+	b.add_child(l)
+	return l
+
+
+## Small name plate to the left of a side button.
+func _tag(b: Button, text: String) -> void:
+	var l := _label(text, 25, Color("#f6dfa6"))
+	l.add_theme_font_override("font", IronTheme.semibold_font())
+	l.add_theme_constant_override("outline_size", 8)
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	l.size = Vector2(180, 34)
+	l.position = Vector2(-190, 32)
+	b.add_child(l)
+
+
+## Tap = face north again, drag = turn the view.
+func _on_compass_input(e: InputEvent) -> void:
+	if e is InputEventScreenTouch or e is InputEventMouseButton:
+		if e.pressed:
+			_compass_moved = 0.0
+		elif _compass_moved < 12.0:
+			var tw := create_tween()
+			var from: float = ctl.cam.rotation.y
+			tw.tween_method(func(f: float) -> void: ctl.cam.set_yaw(lerp_angle(from, 0.0, f)), 0.0, 1.0, 0.8).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	elif e is InputEventScreenDrag or (e is InputEventMouseMotion and e.button_mask & MOUSE_BUTTON_MASK_LEFT):
+		_compass_moved += absf(e.relative.x) + absf(e.relative.y)
+		ctl.cam.rotate_by((e.relative.x + e.relative.y) * 0.006)
+
+
+# --- Attack alert ------------------------------------------------------------------
+
+func _build_alert() -> void:
+	_alert = PanelContainer.new()
+	_alert.add_theme_stylebox_override("panel", ForgeStyle.box("alert", 28, 20, 10))
+	_alert.position = Vector2(24 + UIUtil.safe_margins(self).x, 118)
+	_alert.visible = false
+	add_child(_alert)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 14)
+	_alert.add_child(row)
+	row.add_child(_pic(icon("alert"), 66))
+	_alert_flag = ColorRect.new()
+	_alert_flag.custom_minimum_size = Vector2(16, 58)
+	_alert_flag.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	row.add_child(_alert_flag)
+	var vb := VBoxContainer.new()
+	vb.add_theme_constant_override("separation", -4)
+	vb.alignment = BoxContainer.ALIGNMENT_CENTER
+	row.add_child(vb)
+	_alert_who = _label("", 32, Color.WHITE)
+	vb.add_child(_alert_who)
+	_alert_what = _label("", 26, Color("#f3d9c4"))
+	_alert_what.add_theme_font_override("font", IronTheme.semibold_font())
+	vb.add_child(_alert_what)
+	var show := Button.new()
+	show.text = "Show"
+	show.focus_mode = Control.FOCUS_NONE
+	show.custom_minimum_size = Vector2(116, 66)
+	show.add_theme_font_size_override("font_size", 30)
+	show.pressed.connect(func() -> void:
+		ctl.focus_camera(_alert_pos)
+		_alert_t = minf(_alert_t, 1.0))
+	row.add_child(show)
+
+
+static func color_name(c: Color) -> String:
+	for e: Dictionary in DataDB.raw.ui.player_colors:
+		if Color(String(e.hex)).is_equal_approx(c):
+			return String(e.name)
+	return "Enemy"
+
+
+## Looks for own units or buildings hit in the last second and names the attacker.
+func _watch_attacks(dt: float) -> void:
+	_alert_t -= dt
+	_alert.visible = _alert_t > 0.0
+	_alert.modulate.a = clampf(_alert_t * 2.0, 0.0, 1.0)
+	_watch_t -= dt
+	if _watch_t > 0.0:
+		return
+	_watch_t = 0.5
+	for u in state.units_of(pid):
+		if state.time_s - u.last_hit_s > 0.6:
+			continue
+		var foe := state.combat.nearest_enemy_unit(pid, u.pos, 18.0)
+		if foe == null or state.time_s - float(_alert_seen.get(foe.owner, -99.0)) < 25.0:
+			if foe != null:
+				_alert_seen[foe.owner] = state.time_s
+			continue
+		_alert_seen[foe.owner] = state.time_s
+		var p := state.player(foe.owner)
+		var home := state.territory_settlement(u.pos)
+		_alert_who.text = "%s · %s" % [color_name(p.color), String(DataDB.nation(p.nation).get("name", p.nation))]
+		_alert_who.add_theme_color_override("font_color", p.color.lightened(0.45))
+		_alert_what.text = "attacking %s" % (home.name if home != null and home.owner == pid else "your army")
+		_alert_flag.color = p.color
+		_alert_pos = u.pos
+		_alert_t = 6.0
+		_alert.reset_size()
+		return
 
 
 # --- Selection panel -------------------------------------------------------------
@@ -360,31 +543,37 @@ func _build_selection_panel() -> void:
 	_panel.anchor_bottom = 1.0
 	_panel.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	_panel.grow_vertical = Control.GROW_DIRECTION_BEGIN
-	_panel.offset_bottom = -20
-	_panel.offset_left = -560
-	_panel.offset_right = 560
+	_panel.offset_bottom = -18
 	_panel.mouse_filter = Control.MOUSE_FILTER_STOP
 	add_child(_panel)
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 22)
 	_panel.add_child(row)
+	var pf := PanelContainer.new()
+	pf.add_theme_stylebox_override("panel", ForgeStyle.box("portrait", 26, 12, 12))
+	pf.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	row.add_child(pf)
+	_portrait_frame = pf
 	_portrait = TextureRect.new()
-	_portrait.custom_minimum_size = Vector2(190, 190)
+	_portrait.custom_minimum_size = Vector2(146, 146)
 	_portrait.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	_portrait.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	row.add_child(_portrait)
+	pf.add_child(_portrait)
 	var info := VBoxContainer.new()
 	info.custom_minimum_size = Vector2(330, 0)
+	info.alignment = BoxContainer.ALIGNMENT_CENTER
 	info.add_theme_constant_override("separation", 6)
 	row.add_child(info)
 	_sel_name = _label("", 40, Color("#F6E7C1"), true)
 	info.add_child(_sel_name)
 	_hp_bar = ProgressBar.new()
 	_hp_bar.show_percentage = false
-	_hp_bar.custom_minimum_size = Vector2(300, 16)
+	_hp_bar.custom_minimum_size = Vector2(300, 20)
 	var bg := StyleBoxFlat.new()
 	bg.bg_color = Color(0, 0, 0, 0.6)
-	bg.set_corner_radius_all(6)
+	bg.set_corner_radius_all(4)
+	bg.border_color = Color("#6b5023")
+	bg.set_border_width_all(2)
 	var fg := StyleBoxFlat.new()
 	fg.bg_color = Color("#6cc24a")
 	fg.set_corner_radius_all(6)
@@ -395,14 +584,28 @@ func _build_selection_panel() -> void:
 	_sel_info.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_sel_info.custom_minimum_size = Vector2(330, 0)
 	info.add_child(_sel_info)
+	_army_row = HBoxContainer.new()
+	_army_row.add_theme_constant_override("separation", 10)
+	info.add_child(_army_row)
 	_queue_row = HBoxContainer.new()
 	_queue_row.add_theme_constant_override("separation", 6)
 	info.add_child(_queue_row)
 	_cards = HBoxContainer.new()
 	_cards.add_theme_constant_override("separation", 12)
 	_cards.alignment = BoxContainer.ALIGNMENT_END
+	row.add_child(_vsep_tall())
 	row.add_child(_cards)
 	_panel.visible = false
+	_close_btn = _icon_button("close", 72)
+	_close_btn.visible = false
+	_close_btn.pressed.connect(func() -> void: ctl.clear_selection())
+	add_child(_close_btn)
+
+
+func _vsep_tall() -> Control:
+	var v := _vsep()
+	v.custom_minimum_size = Vector2(2, 130)
+	return v
 
 
 func _card(title: String, tex: Texture2D, sub: String, enabled: bool, on_press: Callable, highlight := false) -> Button:
@@ -413,19 +616,19 @@ func _card(title: String, tex: Texture2D, sub: String, enabled: bool, on_press: 
 		b.theme_type_variation = &"PrimaryButton"
 	var vb := VBoxContainer.new()
 	vb.set_anchors_preset(Control.PRESET_FULL_RECT)
-	vb.offset_top = 8
+	vb.offset_top = 10
 	vb.offset_bottom = -6
 	vb.add_theme_constant_override("separation", 0)
 	vb.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	b.add_child(vb)
 	var tr := TextureRect.new()
 	tr.texture = tex
-	tr.custom_minimum_size = Vector2(0, 96)
+	tr.custom_minimum_size = Vector2(0, 98)
 	tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	tr.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	vb.add_child(tr)
-	var t := _label(title, 24, Color.WHITE)
+	var t := _label(title, 27, Color("#fbeecb"))
 	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	t.add_theme_font_override("font", IronTheme.semibold_font())
 	t.clip_text = true
@@ -469,6 +672,7 @@ func _update_selection(force := false) -> void:
 		_mode = ""
 		_sig = ""
 		return
+	_army_row.visible = b == null
 	_update_selection_text(units, b)
 	if sig == _sig and not force:
 		return
@@ -537,22 +741,63 @@ func unit_title(unit_id: String) -> String:
 
 ## Portrait for any unit type.
 func unit_portrait(unit_id: String) -> Texture2D:
-	var age_id: String = AGE_IDS[clampi(state.player(pid).age, 0, AGE_IDS.size() - 1)]
-	match unit_id:
-		"worker", "scholar":
-			return load("res://assets/art/portraits/portrait_%s.png" % unit_id)
-		"trade_cart":
-			return load("res://assets/art/portraits/portrait_trader.png")
-		"general":
-			return load("res://assets/art/portraits/portrait_general_%s.png" % age_id)
-	var p := "res://assets/art/portraits/portrait_army_%s.png" % age_id
-	if not ResourceLoader.exists(p):
-		p = "res://assets/art/portraits/portrait_army_bronze.png"
-	return load(p)
+	return unit_thumb(unit_id)
+
+
+## Bust of the real 3D model in the player's colours (no painted portraits).
+func unit_thumb(unit_id: String) -> Texture2D:
+	var body: String = UnitModels.BODY.get(unit_id, "swordsman")
+	var key := "u_" + body
+	if _thumbs.has(key):
+		return (_thumbs[key] as SubViewport).get_texture()
+	var vp := SubViewport.new()
+	vp.size = Vector2i(224, 224)
+	vp.transparent_bg = true
+	vp.own_world_3d = true
+	vp.msaa_3d = Viewport.MSAA_4X
+	vp.render_target_update_mode = SubViewport.UPDATE_ONCE
+	_thumb_root.add_child(vp)
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.use_custom_data = true
+	mm.mesh = UnitModels.mesh(body, false)
+	mm.instance_count = 1
+	mm.set_instance_transform(0, Transform3D())
+	mm.set_instance_custom_data(0, UnitModels.custom(body, "idle", 0.0, pid))
+	var mi := MultiMeshInstance3D.new()
+	mi.multimesh = mm
+	vp.add_child(mi)
+	var big := body.begins_with("cav") or body == "general"
+	var cat := body == "catapult"
+	var look := Vector3(0, 2.10, 0.35) if big else (Vector3(0, 1.0, 0) if cat else Vector3(0, 1.50, 0))
+	var cam := Camera3D.new()
+	cam.projection = Camera3D.PROJECTION_ORTHOGONAL
+	cam.size = 1.75 if big else (3.6 if cat else 1.02)
+	cam.look_at_from_position(look + Vector3(1.5, 0.9, 4.0), look)
+	vp.add_child(cam)
+	_thumb_light(vp)
+	_thumbs[key] = vp
+	return vp.get_texture()
+
+
+func _thumb_light(vp: SubViewport) -> void:
+	var sun := DirectionalLight3D.new()
+	sun.rotation_degrees = Vector3(-38, -40, 0)
+	sun.light_color = Color(1.0, 0.90, 0.72)
+	sun.light_energy = 1.7
+	vp.add_child(sun)
+	var env := WorldEnvironment.new()
+	env.environment = Environment.new()
+	env.environment.background_mode = Environment.BG_CLEAR_COLOR
+	env.environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	env.environment.ambient_light_color = Color("#a9b4cf")
+	env.environment.ambient_light_energy = 0.75
+	vp.add_child(env)
 
 
 func _update_selection_text(units: Array[int], b: SimBuilding) -> void:
 	if b != null:
+		_sel_info.visible = true
 		var d := DataDB.building(b.type)
 		var owner := state.player(b.owner)
 		var bname := "Gate" if b.type == "gate" else ("Wall" if b.type == "wall" else String(d.name))
@@ -626,8 +871,10 @@ func _update_selection_text(units: Array[int], b: SimBuilding) -> void:
 		if not mil.is_empty():
 			_army_text(units, mil)
 			return
+		_army_row.visible = false
+		_sel_info.visible = true
 		_sel_name.text = "Worker" if units.size() == 1 else "Workers ×%d" % units.size()
-		_portrait.texture = load("res://assets/art/portraits/portrait_worker.png")
+		_portrait.texture = unit_thumb("worker")
 		var parts: PackedStringArray = []
 		if working > 0: parts.append("%d gathering" % working)
 		if building > 0: parts.append("%d building" % building)
@@ -652,17 +899,26 @@ func _army_text(units: Array[int], mil: Array[SimUnit]) -> void:
 	else:
 		_sel_name.text = "Army ×%d" % units.size()
 	_portrait.texture = unit_portrait(mil[0].type)
-	var parts: PackedStringArray = []
-	for t: String in counts:
-		parts.append("%d %s" % [counts[t], unit_title(t)])
-	if units.size() > mil.size():
-		parts.append("%d Worker%s" % [units.size() - mil.size(), "" if units.size() - mil.size() == 1 else "s"])
+	var workers := units.size() - mil.size()
+	if workers > 0:
+		counts["worker"] = workers
+	var csig := str(counts)
+	if _army_row.get_meta("sig", "") != csig:
+		_army_row.set_meta("sig", csig)
+		for c in _army_row.get_children():
+			c.queue_free()
+		for t: String in counts:
+			var cell := HBoxContainer.new()
+			cell.add_theme_constant_override("separation", 0)
+			cell.add_child(_pic(unit_thumb(t), 54))
+			cell.add_child(_label(str(counts[t]), 28))
+			_army_row.add_child(cell)
 	var st := _army_sig(units).get_slice(":", 1)
 	var line := DataDB.unit_line(mil[0].type)
-	var tail := "Stance: %s" % st.capitalize()
+	_sel_info.visible = units.size() == 1
+	_sel_info.text = "Stance: %s" % st.capitalize()
 	if units.size() == 1 and not line.is_empty():
-		tail = "Strong vs %s · weak vs %s" % [line.get("strong_vs", "-"), line.get("weak_vs", "-")]
-	_sel_info.text = ", ".join(parts) + "\n" + tail
+		_sel_info.text = "Strong vs %s\nWeak vs %s" % [line.get("strong_vs", "-"), line.get("weak_vs", "-")]
 	var hp := 0.0
 	var mhp := 0.0
 	for u in mil:
@@ -674,23 +930,28 @@ func _army_text(units: Array[int], mil: Array[SimUnit]) -> void:
 
 
 func _army_cards(units: Array[int]) -> void:
-	_portrait.visible = true
+	_portrait_frame.visible = true
 	_sel_info.get_parent().visible = true
-	_panel.offset_left = -760
-	_panel.offset_right = 760
-	_cards.add_child(_card("Attack", icon("attack"), "Fight on the way", true, func() -> void:
+	_cards.add_child(_card("Attack", icon("attack"), "", true, func() -> void:
 		ctl.arm_attack()
 		toast("Tap where to attack")))
 	_cards.add_child(_card("Move", icon("move"), "", true, func() -> void:
 		ctl.arm_move()
 		toast("Tap where to go")))
 	_cards.add_child(_card("Stop", icon("stop"), "", true, func() -> void: state.order_stop(units)))
+	# one stance card: tap to go to the next stance
 	var cur := _army_sig(units).get_slice(":", 1)
-	for st: Array in STANCES:
-		var id: String = st[0]
-		_cards.add_child(_card(String(st[1]), icon(id), "Active" if cur == id else "", true, func() -> void:
-			state.set_stance(units, id)
-			_update_selection(true), cur == id))
+	var si := 0
+	for i in STANCES.size():
+		if STANCES[i][0] == cur:
+			si = i
+	var shown: Array = STANCES[si]
+	var nxt: Array = STANCES[(si + 1) % STANCES.size()]
+	_cards.add_child(_card(String(shown[1]), icon(String(shown[0])), "", true, func() -> void:
+		state.set_stance(units, String(nxt[0]))
+		toast("Stance: %s" % String(nxt[1]), IronTheme.GOLD)
+		_update_selection(true), true))
+	_cards.add_child(_card("Retreat", icon("retreat"), "", true, func() -> void: ctl.retreat_selected()))
 
 
 func _worker_cards(units: Array[int]) -> void:
@@ -706,9 +967,7 @@ func _worker_cards(units: Array[int]) -> void:
 		_cards.add_child(_card("Back", icon("cancel"), "", true, func() -> void:
 			_mode = "build"
 			_update_selection(true)))
-		_panel.offset_left = -560
-		_panel.offset_right = 760
-		_portrait.visible = false
+		_portrait_frame.visible = false
 		_sel_info.get_parent().visible = false
 		return
 	if _mode == "build":
@@ -722,15 +981,11 @@ func _worker_cards(units: Array[int]) -> void:
 		_cards.add_child(_card("Back", icon("cancel"), "", true, func() -> void:
 			_mode = ""
 			_update_selection(true)))
-		_panel.offset_left = -870
-		_panel.offset_right = 1070
-		_portrait.visible = false
+		_portrait_frame.visible = false
 		_sel_info.get_parent().visible = false
 		return
-	_portrait.visible = true
+	_portrait_frame.visible = true
 	_sel_info.get_parent().visible = true
-	_panel.offset_left = -560
-	_panel.offset_right = 560
 	_cards.add_child(_card("Build", icon("hammer"), "", true, func() -> void:
 		_mode = "build"
 		_update_selection(true)))
@@ -777,10 +1032,8 @@ func _lock_long(t: String) -> String:
 
 
 func _building_cards(b: SimBuilding) -> void:
-	_portrait.visible = true
+	_portrait_frame.visible = true
 	_sel_info.get_parent().visible = true
-	_panel.offset_left = -560
-	_panel.offset_right = 560
 	if b.owner != pid:
 		return
 	if not b.complete:
@@ -791,7 +1044,7 @@ func _building_cards(b: SimBuilding) -> void:
 		return
 	match b.type:
 		"settlement":
-			_train_card(b, "worker", load("res://assets/art/portraits/portrait_worker.png"))
+			_train_card(b, "worker", unit_thumb("worker"))
 			if state.player(pid).age >= int(DataDB.support_unit("general").get("age", 2)):
 				_train_card(b, "general", unit_portrait("general"))
 			_cards.add_child(_card("Set Rally", icon("rally"), "", true, func() -> void:
@@ -809,7 +1062,7 @@ func _building_cards(b: SimBuilding) -> void:
 				ctl.arm_rally()
 				toast("Tap where new soldiers should go")))
 		"scholar_hall":
-			_train_card(b, "scholar", load("res://assets/art/portraits/portrait_scholar.png"))
+			_train_card(b, "scholar", unit_thumb("scholar"))
 		"archive":
 			var p := state.player(pid)
 			for r in DataDB.researches_for_age(p.age):
@@ -826,7 +1079,7 @@ func _building_cards(b: SimBuilding) -> void:
 		"bazaar":
 			_cards.add_child(_card("Trade", icon("market"), "Buy & sell", true, open_market, true))
 		"field", "sawpit", "mineshaft":
-			_cards.add_child(_card("Add Worker", load("res://assets/art/portraits/portrait_worker.png"), "%d/%d" % [b.workers.size(), b.slots], state.free_slots(b) > 0, func() -> void: ctl.add_worker_to(b.id)))
+			_cards.add_child(_card("Add Worker", unit_thumb("worker"), "%d/%d" % [b.workers.size(), b.slots], state.free_slots(b) > 0, func() -> void: ctl.add_worker_to(b.id)))
 	if not b.is_capital:
 		_cards.add_child(_card("Demolish", icon("demolish"), "50% back", true, func() -> void:
 			ask_confirm("Demolish this %s?\nYou get 50%% of its cost back." % (b.name if b.type == "settlement" else String(DataDB.building(b.type).name)), func() -> void:
@@ -1107,6 +1360,7 @@ func thumb(type: String) -> Texture2D:
 	var m := BuildingModels.model(type, p.age, p.color, type == "settlement")
 	mi.mesh = m.mesh
 	vp.add_child(mi)
+	mi.set_instance_shader_parameter("team_color", p.color)
 	var cam := Camera3D.new()
 	var fp := float(DataDB.building(type).get("footprint_m", 6))
 	var h: float = m.height
@@ -1115,17 +1369,7 @@ func thumb(type: String) -> Texture2D:
 	cam.position = Vector3(fp * 1.6, h * 0.5 + fp * 1.3, fp * 1.9)
 	cam.look_at_from_position(cam.position, Vector3(0, h * 0.36, 0))
 	vp.add_child(cam)
-	var sun := DirectionalLight3D.new()
-	sun.rotation_degrees = Vector3(-50, 35, 0)
-	sun.light_energy = 1.3
-	vp.add_child(sun)
-	var env := WorldEnvironment.new()
-	env.environment = Environment.new()
-	env.environment.background_mode = Environment.BG_CLEAR_COLOR
-	env.environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	env.environment.ambient_light_color = Color(0.75, 0.72, 0.68)
-	env.environment.ambient_light_energy = 0.8
-	vp.add_child(env)
+	_thumb_light(vp)
 	_thumbs[key] = vp
 	return vp.get_texture()
 
@@ -1142,7 +1386,25 @@ func _process(dt: float) -> void:
 		_update_selection()
 	var idle := state.idle_workers(pid).size()
 	_idle_label.text = str(idle)
-	_idle_btn.modulate = Color(1, 1, 1, 1.0 if idle > 0 else 0.45)
+	_idle_btn.modulate = Color(1, 1, 1, 1.0 if idle > 0 else 0.6)
+	var mil := 0
+	for u in state.units_of(pid):
+		if u.is_military():
+			mil += 1
+	_army_label.text = str(mil)
+	for i in 3:
+		var n: int = ctl.group_ids(i).size()
+		(_group_btns[i][1] as Label).text = str(n) if n > 0 else ""
+	_select_btn.modulate = Color(1.35, 1.2, 0.8) if ctl.select_mode else Color.WHITE
+	_needle.rotation = ctl.cam.rotation.y
+	var ms := _panel.get_combined_minimum_size()
+	_panel.set_anchors_preset(Control.PRESET_TOP_LEFT)
+	_panel.size = ms
+	_panel.position = Vector2(minf((size.x - ms.x) * 0.5 + 60.0, size.x - ms.x - 150.0), size.y - ms.y - 18.0)
+	_close_btn.visible = _panel.visible
+	_close_btn.position = _panel.position + Vector2(_panel.size.x - 40, -34)
+	_close_btn.size = Vector2(72, 72)
+	_watch_attacks(dt)
 	if _market.visible and _refresh_t <= 0.0:
 		_refresh_t = 0.5
 		_refresh_market()

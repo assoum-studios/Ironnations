@@ -11,6 +11,18 @@ const KIT := "res://assets/models/kit/"
 const STRAW := Color("#d9b56a")   # tint keys: swap the roof texture
 const SLATE := Color("#7d8ea3")
 
+## Moving parts and chimneys of the look-kit buildings.
+const LOOK_EXTRAS := {
+	"mill": [["mill_sails", Vector3(0, 4.85, 2.05)]],
+	"forge": [["smoke", Vector3(1.2, 5.3, -1.2)], ["fire_glow", Vector3(-0.3, 0.6, 1.3)]],
+	"settlement": [["smoke", Vector3(-1.9, 7.2, -1.8)]],
+	"garrison": [["smoke", Vector3(-1.1, 6.2, -0.7)]],
+	"archive": [["smoke", Vector3(-1.4, 6.0, -0.9)]],
+	"field": [["crops", Vector3.ZERO]],
+	"shrine": [["fire", Vector3(0, 1.35, 0)]],
+	"lookout": [["fire", Vector3(0.62, 6.45, -0.55)]],
+}
+
 static var _pieces: Dictionary = {}
 static var _models: Dictionary = {}
 static var _mats: Dictionary = {}
@@ -22,6 +34,18 @@ static func model(type: String, age: int, color: Color, capital: bool = false) -
 	var key := "%s|%d|%s|%s" % [type, age, color.to_html(false), capital]
 	if _models.has(key):
 		return _models[key]
+	# Age of Crowns uses the flagship look kit; earlier ages still use the village kit.
+	var look := type
+	if type == "settlement" and capital:
+		look = "settlement_cap"
+	if age >= 2 and LookKit.has_model(look):
+		var lm := LookKit.model(look)
+		var ex: Array[Dictionary] = []
+		for e: Array in LOOK_EXTRAS.get(look, []):
+			ex.append({"kind": e[0], "pos": e[1]})
+		var res := {"mesh": lm, "height": lm.get_aabb().end.y, "extras": ex, "look": true}
+		_models[key] = res
+		return res
 	var b := _Builder.new(age, color)
 	match type:
 		"settlement": _settlement(b, age, capital)

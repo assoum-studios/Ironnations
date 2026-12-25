@@ -14,7 +14,11 @@ var selected_building := -1
 var _bviews: Dictionary = {}      # building id -> Dictionary
 var _udisp: Dictionary = {}       # unit id -> {pos: Vector2, yaw: float, phase: float}
 var units_view: UnitView
-var _ring_mm: MultiMeshInstance3D
+var fx: FxLayer
+var _wear_dirty := true
+var _wear_t := 0.0
+var _emit_t := 0.0
+var dressing: Array = []          # {"name", "pos", "rot", "owner", "scale"}: props with no rules, looks only
 var _border_node := MeshInstance3D.new()
 var _border_dirty := true
 var _ghost: Node3D
@@ -30,10 +34,12 @@ func setup(s: GameState, pid: int) -> void:
 	state = s
 	local_pid = pid
 	name = "MatchView"
+	fx = FxLayer.new()
+	add_child(fx)
 	units_view = UnitView.new()
+	units_view.fx = fx
 	add_child(units_view)
 	units_view.setup(state, _udisp, local_pid)
-	_ring_mm = _make_mm(_ring_mesh())
 	_border_node.name = "Borders"
 	_border_node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(_border_node)
@@ -78,11 +84,8 @@ func _on_building_added(b: SimBuilding) -> void:
 	root.position = Vector3(b.pos.x, base, b.pos.y)
 	if b.type != "field" and hi - lo > 0.05:
 		var plinth := MeshInstance3D.new()
-		var bm := BoxMesh.new()
-		bm.size = Vector3(b.footprint * 0.95, hi - lo + 0.6, b.footprint * 0.95)
-		plinth.mesh = bm
-		plinth.position.y = -(hi - lo + 0.6) * 0.5 + 0.08
-		plinth.material_override = BuildingModels.color_material(Color("#8a7d6a"))
+		plinth.mesh = _plinth_mesh(b.footprint * 0.95, hi - lo + 0.6)
+		plinth.position.y = 0.06
 		root.add_child(plinth)
 	var mi := MeshInstance3D.new()
 	mi.name = "Model"
@@ -95,7 +98,7 @@ func _on_building_added(b: SimBuilding) -> void:
 	label.fixed_size = true
 	label.pixel_size = 0.0011
 	label.font = IronTheme.title_font()
-	label.font_size = 40
+	label.font_size = 32
 	label.outline_size = 12
 	label.outline_modulate = Color(0, 0, 0, 0.85)
 	label.no_depth_test = true
@@ -103,6 +106,7 @@ func _on_building_added(b: SimBuilding) -> void:
 	root.add_child(label)
 	_bviews[b.id] = {"root": root, "model": mi, "scaffold": scaffold, "label": label, "age": -1, "extras": [], "height": 4.0, "done": false}
 	_refresh_building(b, false)
+	_wear_dirty = true
 	if b.type == "settlement":
 		_border_dirty = true
 	if b.type == "wall" or b.type == "gate":
@@ -135,6 +139,7 @@ func _refresh_building(b: SimBuilding, completed_now: bool) -> void:
 	var p := state.player(b.owner)
 	var m := BuildingModels.model(b.type, p.age, p.color, b.is_capital)
 	(v.model as MeshInstance3D).mesh = m.mesh
+	(v.model as MeshInstance3D).set_instance_shader_parameter("team_color", p.color)
 	v.height = m.height
 	v.age = p.age
 	for e: Node in v.extras:
@@ -158,7 +163,8 @@ func _on_building_removed(b: SimBuilding, _reason: String) -> void:
 		var tw := create_tween()
 		tw.tween_property(root, "position:y", root.position.y - float(v.height), 0.6).set_ease(Tween.EASE_IN)
 		tw.tween_callback(root.queue_free)
-		_dust(root.position, b.footprint)
+		fx.burst(root.position, 34, b.footprint * 0.45)
+		_wear_dirty = true
 	_bviews.erase(b.id)
 	if selected_building == b.id:
 		selected_building = -1
@@ -179,70 +185,43 @@ func _pop(n: Node3D) -> void:
 	tw.tween_property(n, "scale", Vector3.ONE, 0.25).set_trans(Tween.TRANS_BACK)
 
 
-func _dust(at: Vector3, size: float) -> void:
-	var p := CPUParticles3D.new()
-	p.one_shot = true
-	p.amount = 24
-	p.lifetime = 1.2
-	p.explosiveness = 0.9
-	p.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
-	p.emission_box_extents = Vector3(size * 0.5, 0.3, size * 0.5)
-	p.direction = Vector3.UP
-	p.spread = 60.0
-	p.initial_velocity_min = 1.5
-	p.initial_velocity_max = 3.0
-	p.gravity = Vector3(0, -1.0, 0)
-	p.scale_amount_min = 1.2
-	p.scale_amount_max = 2.4
-	var sm := SphereMesh.new()
-	sm.radius = 0.5
-	sm.height = 1.0
-	sm.radial_segments = 6
-	sm.rings = 3
-	p.mesh = sm
-	var mat := StandardMaterial3D.new()
-	mat.albedo_color = Color(0.72, 0.62, 0.48, 0.55)
-	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	p.material_override = mat
-	p.position = at
-	add_child(p)
-	p.emitting = true
-	get_tree().create_timer(2.0).timeout.connect(p.queue_free)
-
-
 func _make_extra(x: Dictionary) -> Node3D:
 	var n := Node3D.new()
 	n.position = x.pos
+	n.set_meta("kind", String(x.kind))
 	match String(x.kind):
+		"mill_sails":
+			var ms := MeshInstance3D.new()
+			ms.mesh = LookKit.model("sails")
+			ms.name = "Spin"
+			n.add_child(ms)
+		"crops":
+			var mm := MultiMesh.new()
+			mm.transform_format = MultiMesh.TRANSFORM_3D
+			mm.use_custom_data = true
+			mm.mesh = LookKit.model("wheat")
+			mm.instance_count = 121
+			for i in 121:
+				var q := Vector3(-2.35 + (i % 11) * 0.47 + randf_range(-0.12, 0.12), 0.02, -2.35 + (i / 11) * 0.47 + randf_range(-0.1, 0.1))
+				var k := randf_range(0.75, 1.05)
+				mm.set_instance_transform(i, Transform3D(Basis(Vector3.UP, randf() * TAU).scaled(Vector3(k, k, k)), q))
+				mm.set_instance_custom_data(i, Color(1.25, 1.0, 0.62).lerp(Color(1.45, 1.12, 0.66), randf()))
+			var wm := MultiMeshInstance3D.new()
+			wm.multimesh = mm
+			wm.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			n.add_child(wm)
+		"fire", "fire_glow":
+			var li := OmniLight3D.new()
+			li.light_color = Color(1.0, 0.55, 0.2)
+			li.light_energy = 1.6
+			li.omni_range = 5.0
+			li.shadow_enabled = false
+			n.add_child(li)
 		"sails":
 			var sails := MeshInstance3D.new()
 			sails.mesh = WorkerMesh.sails()
 			sails.name = "Spin"
 			n.add_child(sails)
-		"smoke":
-			var p := CPUParticles3D.new()
-			p.amount = 10
-			p.lifetime = 3.0
-			p.direction = Vector3(0.3, 1, 0)
-			p.spread = 12.0
-			p.initial_velocity_min = 0.8
-			p.initial_velocity_max = 1.3
-			p.gravity = Vector3.ZERO
-			p.scale_amount_min = 0.6
-			p.scale_amount_max = 1.6
-			var sm := SphereMesh.new()
-			sm.radius = 0.4
-			sm.height = 0.8
-			sm.radial_segments = 6
-			sm.rings = 3
-			p.mesh = sm
-			var mat := StandardMaterial3D.new()
-			mat.albedo_color = Color(0.35, 0.33, 0.32, 0.45)
-			mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-			mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-			p.material_override = mat
-			n.add_child(p)
 		"glow":
 			var g := MeshInstance3D.new()
 			var q := QuadMesh.new()
@@ -327,14 +306,12 @@ func _update_units(dt: float) -> void:
 	var cam := get_viewport().get_camera_3d()
 	if cam != null:
 		units_view.far = cam.global_position.y > 70.0
-	var rings: Array[Transform3D] = units_view.update(dt, selected_units)
+	units_view.update(dt, selected_units)
 	var sb := state.get_building(selected_building) if selected_building >= 0 else null
 	if sb != null:
 		var v: Dictionary = _bviews.get(sb.id, {})
 		var y: float = (v.root as Node3D).position.y if not v.is_empty() else state.map.height_at(sb.pos)
-		var s := sb.footprint * 0.62
-		rings.append(Transform3D(Basis().scaled(Vector3(s, 1, s)), Vector3(sb.pos.x, y + 0.12, sb.pos.y)))
-	_fill(_ring_mm.multimesh, rings)
+		units_view.building_ring(Vector3(sb.pos.x, y + 0.14, sb.pos.y), sb.footprint * 0.72, state.player(sb.owner).color)
 	# rally flag of the selected building
 	_rally_flag.visible = sb != null and sb.owner == local_pid and sb.rally != Vector2.INF
 	if _rally_flag.visible:
@@ -355,20 +332,6 @@ func display_pos(uid: int) -> Vector2:
 		var u := state.get_unit(uid)
 		return u.pos if u != null else Vector2.ZERO
 	return d.pos
-
-
-func _ring_mesh() -> Mesh:
-	var t := TorusMesh.new()
-	t.inner_radius = 0.82
-	t.outer_radius = 1.0
-	t.rings = 24
-	t.ring_segments = 4
-	var mat := StandardMaterial3D.new()
-	mat.albedo_color = Color(0.55, 1.0, 0.55, 0.95)
-	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	t.material = mat
-	return t
 
 
 func _make_rally_flag() -> Node3D:
@@ -484,6 +447,7 @@ func _rebuild_borders() -> void:
 	if drew:
 		var mat := StandardMaterial3D.new()
 		mat.vertex_color_use_as_albedo = true
+		mat.vertex_color_is_srgb = true
 		mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 		mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 		mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
@@ -505,14 +469,14 @@ func _border_seg(st: SurfaceTool, a: Vector2, b: Vector2, col: Color, strength: 
 	dir = dir.normalized()
 	a -= dir * 0.15
 	b += dir * 0.15
-	var nrm := Vector2(-dir.y, dir.x) * 0.28
-	var c_line := Color(col.lightened(0.35), 0.95 * strength)
+	var nrm := Vector2(-dir.y, dir.x) * 0.24
+	var c_line := Color(col.lightened(0.18), 0.85 * strength)
 	var c_edge := Color(col, 0.0)
 	# flat glowing line on the ground (bright centre, soft edges)
 	_quad(st, Vector3(a.x + nrm.x, ya, a.y + nrm.y), Vector3(b.x + nrm.x, yb, b.y + nrm.y), Vector3(b.x, yb, b.y), Vector3(a.x, ya, a.y), c_edge, c_edge, c_line, c_line)
 	_quad(st, Vector3(a.x, ya, a.y), Vector3(b.x, yb, b.y), Vector3(b.x - nrm.x, yb, b.y - nrm.y), Vector3(a.x - nrm.x, ya, a.y - nrm.y), c_line, c_line, c_edge, c_edge)
 	# low curtain of light fading upward
-	var c_low := Color(col, 0.45 * strength)
+	var c_low := Color(col, 0.30 * strength)
 	var c_top := Color(col, 0.0)
 	_quad(st, Vector3(a.x, ya, a.y), Vector3(b.x, yb, b.y), Vector3(b.x, yb + 1.3, b.y), Vector3(a.x, ya + 1.3, a.y), c_low, c_low, c_top, c_top)
 
@@ -589,5 +553,148 @@ func _process(dt: float) -> void:
 	_time += dt
 	if _border_dirty:
 		_rebuild_borders()
+	_wear_t -= dt
+	if _wear_dirty and _wear_t <= 0.0:
+		_wear_t = 1.0
+		_rebuild_wear()
 	_update_buildings()
+	_emit(dt)
 	_update_units(dt)
+
+
+# --- Ground wear, dressing, smoke -------------------------------------------------
+
+static func _plinth_mesh(size: float, depth: float) -> ArrayMesh:
+	# stone foundation in the look kit's vertex format (top at y = 0)
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	st.set_custom_format(0, SurfaceTool.CUSTOM_RGBA8_UNORM)
+	var h := size * 0.5
+	for k in 4:
+		var b := Basis(Vector3.UP, k * PI * 0.5)
+		var pts := [Vector3(-h, 0, h), Vector3(h, 0, h), Vector3(h, -depth, h), Vector3(-h, -depth, h)]
+		var uvs := [Vector2(-h, 0), Vector2(h, 0), Vector2(h, depth), Vector2(-h, depth)]
+		for i: int in [0, 1, 2, 0, 2, 3]:
+			st.set_normal(b * Vector3(0, 0, 1))
+			st.set_color(Color(0.9, 0.86, 0.78, 0.0))
+			st.set_uv((uvs[i] as Vector2) * 0.345)
+			st.set_uv2(Vector2(0, 1.0 if i in [0, 1, 0] else 0.55))
+			st.set_custom(0, Color(0, 0.85, 0, 0))
+			st.add_vertex(b * (pts[i] as Vector3))
+	st.set_material(LookKit.world_material())
+	return st.commit()
+
+
+## Trodden earth around buildings and paths from each one to its Settlement.
+func _rebuild_wear() -> void:
+	_wear_dirty = false
+	var n := 512
+	var half := state.map.half()
+	var k := float(n) / (half * 2.0)
+	var w := PackedFloat32Array()
+	var g := PackedFloat32Array()
+	w.resize(n * n)
+	g.resize(n * n)
+	var noise := FastNoiseLite.new()
+	noise.seed = 9
+	noise.frequency = 0.09
+	var stamp := func(c: Vector2, r: float, amount: float, arr: PackedFloat32Array) -> PackedFloat32Array:
+		var x0 := clampi(int((c.x + half - r * 1.4) * k), 0, n - 1)
+		var x1 := clampi(int((c.x + half + r * 1.4) * k), 0, n - 1)
+		var z0 := clampi(int((c.y + half - r * 1.4) * k), 0, n - 1)
+		var z1 := clampi(int((c.y + half + r * 1.4) * k), 0, n - 1)
+		for z in range(z0, z1 + 1):
+			for x in range(x0, x1 + 1):
+				var p := Vector2(x / k - half, z / k - half)
+				var d := p.distance_to(c) / (r * (1.0 + 0.35 * noise.get_noise_2d(p.x * 3.0, p.y * 3.0)))
+				var v := amount * (1.0 - smoothstep(0.55, 1.25, d))
+				if v > arr[z * n + x]:
+					arr[z * n + x] = v
+		return arr
+	for b in state.buildings:
+		var r := b.footprint * 0.5
+		if b.type == "wall" or b.type == "gate":
+			w = stamp.call(b.pos, 2.6, 0.85 if b.type == "gate" else 0.55, w)
+		else:
+			w = stamp.call(b.pos, r + (2.8 if b.type == "settlement" else 1.7), 0.9, w)
+		if b.type == "settlement":
+			g = stamp.call(b.pos + Vector2(0, r + 1.0), r + 1.0, 0.95, g)
+		var hub: SimBuilding = null
+		for s in state.settlements_of(b.owner):
+			if s != b and (hub == null or s.pos.distance_to(b.pos) < hub.pos.distance_to(b.pos)):
+				hub = s
+		if hub != null and b.type != "wall" and b.pos.distance_to(hub.pos) < 60.0:
+			var a := b.pos + Vector2(0, r * 0.8)
+			var e := hub.pos + Vector2(0, hub.footprint * 0.5 + 2.0)
+			var steps := int(a.distance_to(e) / 0.9)
+			var side := (e - a).normalized().orthogonal()
+			for i in steps:
+				var f := float(i) / float(maxi(steps, 1))
+				var q := a.lerp(e, f) + side * (noise.get_noise_1d(float(b.id) * 40.0 + f * 60.0) * 3.2 * sin(f * PI))
+				w = stamp.call(q, 1.25, 0.8, w)
+	for d: Dictionary in dressing:
+		w = stamp.call(d.pos, 1.8, 0.7, w)
+	var data := PackedByteArray()
+	data.resize(n * n * 2)
+	for i in n * n:
+		data[i * 2] = int(clampf(w[i], 0, 1) * 255.0)
+		data[i * 2 + 1] = int(clampf(g[i], 0, 1) * 255.0)
+	LookKit.set_wear(ImageTexture.create_from_image(Image.create_from_data(n, n, false, Image.FORMAT_RG8, data)), half)
+
+
+## Places looks-only props (barrels, carts, fires). They block nothing.
+func add_dressing(name: String, p: Vector2, rot := 0.0, owner := 0, s := 1.0) -> void:
+	var mi := MeshInstance3D.new()
+	mi.mesh = LookKit.model(name)
+	mi.position = Vector3(p.x, state.map.height_at(p) - 0.03, p.y)
+	mi.rotation.y = rot
+	mi.scale = Vector3.ONE * s
+	add_child(mi)
+	mi.set_instance_shader_parameter("team_color", state.player(owner).color)
+	dressing.append({"name": name, "pos": p, "rot": rot, "owner": owner, "node": mi})
+	if name == "brazier":
+		var li := OmniLight3D.new()
+		li.light_color = Color(1.0, 0.55, 0.2)
+		li.light_energy = 1.4
+		li.omni_range = 4.5
+		li.position.y = 1.9
+		mi.add_child(li)
+	_wear_dirty = true
+
+
+## Chimney smoke, fires, and buildings that burn when badly hurt.
+func _emit(dt: float) -> void:
+	_emit_t += dt
+	if _emit_t < 0.09:
+		return
+	_emit_t = 0.0
+	var cam := get_viewport().get_camera_3d()
+	var focus := cam.global_position if cam != null else Vector3.ZERO
+	for b in state.buildings:
+		var v: Dictionary = _bviews.get(b.id, {})
+		if v.is_empty() or not b.complete:
+			continue
+		var root: Node3D = v.root
+		if root.global_position.distance_to(focus) > 130.0:
+			continue
+		for e: Node3D in v.extras:
+			var kind := String(e.get_meta("kind", ""))
+			if kind == "smoke" and randf() < 0.22:
+				fx.smoke(e.global_position, 0.75, 0.62, 0.34)
+			elif kind == "fire":
+				fx.flame(e.global_position, 0.75)
+		var f := b.hp / maxf(b.max_hp, 1.0)
+		if f < 0.6:
+			var h: float = float(v.height) * 0.55
+			var n := 2 if f < 0.35 else 1
+			for i in n:
+				var a := float(b.id) * 2.4 + float(i) * 2.6
+				var o := Vector3(cos(a), 0, sin(a)) * b.footprint * 0.24 + Vector3(0, h, 0)
+				fx.flame(root.position + o, 1.7)
+				fx.flame(root.position + o, 1.3)
+				if randf() < 0.5:
+					fx.smoke(root.position + o + Vector3(0, 1.0, 0), 1.9, 0.16, 0.55)
+	for d: Dictionary in dressing:
+		if d.name == "brazier":
+			for i in 2:
+				fx.flame((d.node as Node3D).position + Vector3(0, 1.85, 0), 0.85)

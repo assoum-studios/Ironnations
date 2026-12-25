@@ -13,6 +13,7 @@ signal drag_started(pos: Vector2)
 signal dragged(from: Vector2, to: Vector2)
 signal drag_ended(pos: Vector2)
 signal pinched(factor: float, center: Vector2)
+signal twisted(angle: float, center: Vector2)   # two fingers turning, radians (screen, clockwise > 0)
 
 var tap_max_move := 22.0
 var tap_max_time := 0.35
@@ -25,8 +26,13 @@ var _mode := ""            # "", "pending", "drag", "long", "pinch"
 var _last_tap_time := -10.0
 var _last_tap_pos := Vector2.INF
 var _pinch_dist := 0.0
+var _twist_ang := 0.0
+var _twist_sum := 0.0
+var _twisting := false
+var twist_start := deg_to_rad(7.0)   # ignore small turns so a plain pinch never rotates
 var _now := 0.0
 var auto_process := true
+var manual_clock := -1.0             # >= 0: recorded demos drive time themselves
 
 
 func _ready() -> void:
@@ -40,14 +46,18 @@ func _ready() -> void:
 
 func _process(_delta: float) -> void:
 	if auto_process:
-		update(Time.get_ticks_msec() / 1000.0)
+		update(_clock())
+
+
+func _clock() -> float:
+	return manual_clock if manual_clock >= 0.0 else Time.get_ticks_msec() / 1000.0
 
 
 func _unhandled_input(event: InputEvent) -> void:
 	if not auto_process:
 		return
 	if event is InputEventScreenTouch or event is InputEventScreenDrag:
-		feed(event, Time.get_ticks_msec() / 1000.0)
+		feed(event, _clock())
 		get_viewport().set_input_as_handled()
 	elif event is InputEventMouseButton and event.pressed:
 		# Desktop testing: wheel zoom.
@@ -85,6 +95,9 @@ func _on_touch(e: InputEventScreenTouch, now: float) -> void:
 				drag_ended.emit(_first_pos())
 			_mode = "pinch"
 			_pinch_dist = _two_finger_distance()
+			_twist_ang = _two_finger_angle()
+			_twist_sum = 0.0
+			_twisting = false
 		return
 	# Release.
 	if not _touches.has(e.index):
@@ -131,6 +144,14 @@ func _on_drag(e: InputEventScreenDrag) -> void:
 				if _pinch_dist > 1.0 and d > 1.0:
 					pinched.emit(d / _pinch_dist, _center())
 				_pinch_dist = d
+				var a := _two_finger_angle()
+				var da := wrapf(a - _twist_ang, -PI, PI)
+				_twist_ang = a
+				_twist_sum += da
+				if not _twisting and absf(_twist_sum) > twist_start:
+					_twisting = true
+				elif _twisting:
+					twisted.emit(da, _center())
 
 
 func _emit_tap(pos: Vector2, now: float) -> void:
@@ -155,6 +176,13 @@ func _two_finger_distance() -> float:
 	if keys.size() < 2:
 		return 0.0
 	return (_touches[keys[0]].pos as Vector2).distance_to(_touches[keys[1]].pos)
+
+
+func _two_finger_angle() -> float:
+	var keys := _touches.keys()
+	if keys.size() < 2:
+		return 0.0
+	return ((_touches[keys[1]].pos as Vector2) - (_touches[keys[0]].pos as Vector2)).angle()
 
 
 func _center() -> Vector2:

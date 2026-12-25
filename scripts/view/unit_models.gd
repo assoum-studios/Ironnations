@@ -2,16 +2,15 @@ class_name UnitModels
 ## Loads the baked unit models (tools/units/bake_units.gd) and works out animation
 ## frames for the instanced unit shader. Purely visual.
 
-const DIR := "res://assets/models/units/"
-const SHADER := preload("res://assets/shaders/unit_vat.gdshader")
-## Which baked character draws each unit type; cavalry also gets a horse.
+const DIR := "res://assets/look/units/"
+const SHADER := preload("res://assets/look/shaders/unit.gdshader")
+## Which model draws each unit type. Riders and horses are one model.
 const BODY := {
-	"worker": "monk", "scholar": "monk", "trade_cart": "monk",
-	"spear": "rogue", "line_infantry": "warrior", "ranged": "ranger",
-	"light_cavalry": "rogue", "heavy_cavalry": "warrior", "general": "cleric",
+	"worker": "worker", "scholar": "scholar", "trade_cart": "worker",
+	"spear": "pikeman", "line_infantry": "swordsman", "ranged": "crossbow",
+	"light_cavalry": "cav_light", "heavy_cavalry": "cav_heavy", "general": "general", "siege": "catapult",
 }
-const MOUNTED := ["light_cavalry", "heavy_cavalry", "general"]
-const MODELS := ["monk", "warrior", "rogue", "ranger", "cleric", "horse"]
+const MODELS := ["worker", "scholar", "pikeman", "swordsman", "crossbow", "cav_light", "cav_heavy", "general", "catapult"]
 
 static var _meta: Dictionary = {}
 static var _mats: Dictionary = {}
@@ -33,9 +32,6 @@ static func material(key: String) -> ShaderMaterial:
 	m.shader = SHADER
 	var img: Image = load(DIR + key + "_anim.res")
 	m.set_shader_parameter("anim_tex", ImageTexture.create_from_image(img))
-	if ResourceLoader.exists(DIR + key + "_tex.png"):
-		m.set_shader_parameter("albedo_tex", load(DIR + key + "_tex.png"))
-	m.set_shader_parameter("roughness", 0.7 if key == "horse" else 0.85)
 	_mats[key] = m
 	return m
 
@@ -53,6 +49,7 @@ static func set_team_colors(colors: Array) -> void:
 	var arr := PackedVector3Array()
 	for i in 8:
 		var c: Color = colors[i] if i < colors.size() else Color.GRAY
+		c = c.srgb_to_linear()
 		arr.append(Vector3(c.r, c.g, c.b))
 	for k in MODELS:
 		material(k).set_shader_parameter("team_colors", arr)
@@ -93,6 +90,6 @@ static func custom(key: String, clip: String, t: float, team: int, sink := 0.0) 
 	return Color(float(s + a), float(s + b), bl, float(team) + clampf(sink, 0.0, 0.95))
 
 
-static func anchor(key: String, name: String) -> Vector3:
-	var a: Array = meta(key).get("anchors", {}).get(name, [0, 0, 0])
-	return Vector3(a[0], a[1], a[2])
+## Metres covered by one walk or run cycle.
+static func stride(key: String, clip: String) -> float:
+	return float(meta(key).get("ref", {}).get(clip, 2.2))

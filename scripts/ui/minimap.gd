@@ -23,12 +23,13 @@ func setup(controller: Node, s: GameState, local_pid: int) -> void:
 	for iz in m.res:
 		for ix in m.res:
 			var i := m.index(ix, iz)
-			var c := TerrainBuilder._ground_color(m, i)
+			var c: Color = TerrainBuilder._ground_color(m, i)
+			c = c.lerp(Color("#5d6b2b"), 0.55) * (0.82 + 0.3 * m.tint[i])
 			if m.water[i] > 0.05:
-				c = Color("#3d7fa6")
+				c = Color("#2f7fae")
 			img.set_pixel(ix, iz, c)
 	for n: Dictionary in m.nodes:
-		var col := Color("#2f5a22") if n.kind == "forest" else Color("#9aa0a8")
+		var col := Color("#26401a") if n.kind == "forest" else Color("#8d8a80")
 		var cp: Vector2 = (n.pos + Vector2(m.half(), m.half())) / m.cell_m
 		var r := int(float(n.radius) / m.cell_m)
 		for dz in range(-r, r + 1):
@@ -78,10 +79,15 @@ func _draw() -> void:
 	for b in state.buildings:
 		var c: Color = state.player(b.owner).color
 		var s := maxf(4.0, b.footprint * scale_m * 1.4)
-		draw_rect(Rect2(_to_mini(b.pos) - Vector2(s, s) * 0.5, Vector2(s, s)), c.lightened(0.2) if b.complete else Color(c, 0.5))
+		draw_rect(Rect2(_to_mini(b.pos) - Vector2(s, s) * 0.5 - Vector2.ONE, Vector2(s, s) + Vector2(2, 2)), Color(0, 0, 0, 0.7))
+		draw_rect(Rect2(_to_mini(b.pos) - Vector2(s, s) * 0.5, Vector2(s, s)), c.lightened(0.15) if b.complete else Color(c, 0.5))
 	for u in state.units:
+		var c: Color = state.player(u.owner).color
 		if u.type == "worker":
-			draw_rect(Rect2(_to_mini(u.pos) - Vector2(1.5, 1.5), Vector2(3, 3)), state.player(u.owner).color.lightened(0.45))
+			draw_rect(Rect2(_to_mini(u.pos) - Vector2(1.5, 1.5), Vector2(3, 3)), c.lightened(0.5))
+		elif u.is_military():
+			draw_circle(_to_mini(u.pos), 3.4, Color(0, 0, 0, 0.8))
+			draw_circle(_to_mini(u.pos), 2.4, c.lightened(0.1))
 	var corners: Array = ctl.view_corners()
 	if corners.size() == 4:
 		var pts := PackedVector2Array()

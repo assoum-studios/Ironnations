@@ -29,19 +29,30 @@ var _place_pos := Vector2.ZERO
 var _drag_ghost := false
 var _box: Panel
 var _idle_cycle := 0
+var select_mode := false          # the next one-finger drag draws a selection box
+var _sel_drag := Vector2.INF
+var _groups: Array = [[], [], []] # army groups 1-3 (unit ids)
 
 
 func _ready() -> void:
 	var cfg := MatchConfig.current if MatchConfig.current != null else MatchConfig.default_config()
+	var sample := OS.get_cmdline_user_args().has("--sample")
+	if sample:
+		cfg = BattleSample.config()
 	var quality := Settings.quality()
 	var t0 := Time.get_ticks_msec()
 	map = MapGenerator.generate(cfg.map_type, cfg.map_size, cfg.players, cfg.seed_value)
 	var t1 := Time.get_ticks_msec()
+	if sample:
+		BattleSample.clear_ground(map, 0)
 	TerrainBuilder.build(map, self, quality)
 	WorldLook.apply(self, quality)
 	state = GameState.create(map, cfg)
 	for i in range(1, state.players.size()):
-		bots.append(ArmyBot.new(state, i))
+		if not sample:
+			bots.append(ArmyBot.new(state, i))
+	if sample:
+		BattleSample.setup(state, pid)
 	# Screenshot/demo runs only: the local player is played by a bot too.
 	if OS.get_cmdline_user_args().has("--autoplay"):
 		bots.append(ArmyBot.new(state, pid))
@@ -57,6 +68,8 @@ func _ready() -> void:
 	view = MatchView.new()
 	add_child(view)
 	view.setup(state, pid)
+	if sample:
+		BattleSample.dress(view, state, pid)
 	var t2 := Time.get_ticks_msec()
 	GameLog.info("Map %s/%s seed %d: generated in %d ms, built in %d ms, %d decorations" % [cfg.map_type, cfg.map_size, cfg.seed_value, t1 - t0, t2 - t1, map.decorations.size()])
 
@@ -74,8 +87,9 @@ func _ready() -> void:
 	add_child(gestures)
 	gestures.drag_started.connect(_on_drag_started)
 	gestures.dragged.connect(_on_dragged)
-	gestures.drag_ended.connect(func(_p: Vector2) -> void: _drag_ghost = false)
+	gestures.drag_ended.connect(_on_drag_ended)
 	gestures.pinched.connect(func(f: float, _c: Vector2) -> void: cam.zoom_by(f))
+	gestures.twisted.connect(func(a: float, _c: Vector2) -> void: cam.rotate_by(a))
 	gestures.tapped.connect(_on_tap)
 	gestures.double_tapped.connect(_on_double_tap)
 	gestures.long_press_dragged.connect(_on_box_drag)
@@ -83,6 +97,13 @@ func _ready() -> void:
 
 	_make_overlay()
 	_apply_debug_args()
+	if sample and OS.get_cmdline_user_args().has("--demo"):
+		var demo := BattleSample.new()
+		add_child(demo)
+		demo.start(self)
+	elif sample:
+		cam.focus_on(state.capital_of(pid).pos + Vector2(5, 19))
+		cam.set_distance(50.0)
 	world_ready.emit(t1 - t0, t2 - t1)
 
 
@@ -122,8 +143,8 @@ func _make_overlay() -> void:
 	hud.setup(self, state, pid)
 	_box = Panel.new()
 	var sb := StyleBoxFlat.new()
-	sb.bg_color = Color(0.55, 1.0, 0.55, 0.12)
-	sb.border_color = Color(0.6, 1.0, 0.6, 0.9)
+	sb.bg_color = Color(1.0, 0.82, 0.42, 0.13)
+	sb.border_color = Color(1.0, 0.84, 0.45, 0.95)
 	sb.set_border_width_all(3)
 	_box.add_theme_stylebox_override("panel", sb)
 	_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -198,6 +219,55 @@ func clear_selection() -> void:
 func _sync_view() -> void:
 	view.selected_units = _sel_units
 	view.selected_building = _sel_building
+
+
+## Every own soldier on the map (HUD button).
+func select_all_soldiers() -> void:
+	var ids: Array[int] = []
+	for u in state.units_of(pid):
+		if u.is_military() and u.state != SimUnit.State.GARRISONED:
+			ids.append(u.id)
+	if ids.is_empty():
+		hud.toast("You have no soldiers yet")
+		return
+	select_units(ids)
+
+
+func toggle_select_mode() -> void:
+	select_mode = not select_mode
+	if select_mode:
+		hud.toast("Drag a box around your soldiers")
+
+
+## Tap an empty group to store the selection, a filled one to call it; hold to replace it.
+func group_ids(i: int) -> Array[int]:
+	var ids: Array[int] = []
+	for id: int in _groups[i]:
+		if state.get_unit(id) != null:
+			ids.append(id)
+	_groups[i] = ids
+	return ids
+
+
+func use_group(i: int, store := false) -> void:
+	var ids := group_ids(i)
+	if store or ids.is_empty():
+		if _sel_units.is_empty():
+			hud.toast("Select soldiers first, then tap %d to keep them as a group" % (i + 1))
+			return
+		_groups[i] = _sel_units.duplicate()
+		hud.toast("Group %d: %d units" % [i + 1, _sel_units.size()], IronTheme.GOLD)
+		return
+	select_units(ids)
+
+
+## Sends the selection home to the Capital.
+func retreat_selected() -> void:
+	var c := state.capital_of(pid)
+	if c == null or _sel_units.is_empty():
+		return
+	state.order_move(_sel_units, c.pos + Vector2(0, c.footprint * 0.5 + 5.0))
+	_ring(c.pos + Vector2(0, c.footprint * 0.5 + 5.0), Color("#7ee08a"), 2.0)
 
 
 func select_next_idle() -> void:
@@ -475,7 +545,16 @@ func _on_box_release(a: Vector2, b: Vector2) -> void:
 		select_units(ids)
 
 
+func _on_drag_ended(p: Vector2) -> void:
+	_drag_ghost = false
+	if select_mode and _placing == "" and _sel_drag != Vector2.INF:
+		_on_box_release(_sel_drag, p)
+		_sel_drag = Vector2.INF
+		select_mode = false
+
+
 func _on_drag_started(s: Vector2) -> void:
+	_sel_drag = s
 	_drag_ghost = _placing != "" and _screen_of(_place_pos, 1.0).distance_to(s) < 190.0
 
 
@@ -484,6 +563,9 @@ func _on_dragged(a: Vector2, b: Vector2) -> void:
 		var g := ground_at_screen(b + Vector2(0, -40))
 		if g != Vector2.INF:
 			_place_pos = state.map_clamp(g)
+		return
+	if select_mode and _placing == "":
+		_on_box_drag(_sel_drag, b)
 		return
 	cam.pan_screen(a, b)
 
@@ -498,24 +580,22 @@ func _order_fx_at_units(c: Color) -> void:
 				return
 
 
+## Order marker: a ring that closes in on the target point plus small arrows.
 func _ring(p: Vector2, c: Color, size := 1.0) -> void:
 	var ring := MeshInstance3D.new()
-	var torus := TorusMesh.new()
-	torus.inner_radius = 0.9 * size
-	torus.outer_radius = 1.2 * size
-	ring.mesh = torus
-	var mat := StandardMaterial3D.new()
-	mat.albedo_color = c
-	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	var q := PlaneMesh.new()
+	q.size = Vector2(3.2, 3.2) * size
+	ring.mesh = q
+	var mat := ShaderMaterial.new()
+	mat.shader = load("res://assets/look/shaders/marker.gdshader")
+	mat.set_shader_parameter("color", c)
 	ring.material_override = mat
-	ring.position = Vector3(p.x, map.height_at(p) + 0.15, p.y)
+	ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	ring.position = Vector3(p.x, map.height_at(p) + 0.18, p.y)
 	add_child(ring)
 	var tw := create_tween()
-	tw.set_parallel(true)
-	tw.tween_property(mat, "albedo_color:a", 0.0, 0.6)
-	tw.tween_property(ring, "scale", Vector3(1.5, 1, 1.5), 0.6)
-	tw.chain().tween_callback(ring.queue_free)
+	tw.tween_method(func(f: float) -> void: mat.set_shader_parameter("t", f), 0.0, 1.0, 1.1)
+	tw.tween_callback(ring.queue_free)
 
 
 # --- Frame -------------------------------------------------------------------------

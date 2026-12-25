@@ -1,0 +1,389 @@
+{
+	"worker": {
+		"clips": {
+			"idle": {
+				"start": 0.0,
+				"frames": 48.0,
+				"fps": 15.0,
+				"loop": true
+			},
+			"walk": {
+				"start": 48.0,
+				"frames": 16.0,
+				"fps": 15.0,
+				"loop": true
+			},
+			"run": {
+				"start": 64.0,
+				"frames": 14.0,
+				"fps": 15.0,
+				"loop": true
+			},
+			"death": {
+				"start": 78.0,
+				"frames": 20.0,
+				"fps": 15.0,
+				"loop": false
+			},
+			"attack": {
+				"start": 98.0,
+				"frames": 17.0,
+				"fps": 15.0,
+				"loop": true
+			},
+			"work": {
+				"start": 115.0,
+				"frames": 20.0,
+				"fps": 15.0,
+				"loop": true
+			},
+			"build": {
+				"start": 135.0,
+				"frames": 14.0,
+				"fps": 15.0,
+				"loop": true
+			}
+		},
+		"height": 1.9,
+		"ref": {
+			"walk": 1.32,
+			"run": 2.2
+		},
+		"tris": 1486,
+		"tris_far": 766
+	},
+	"scholar": {
+		"clips": {
+			"idle": {
+				"start": 0.0,
+				"frames": 48.0,
+				"fps": 15.0,
+				"loop": true
+			},
+			"walk": {
+				"start": 48.0,
+				"frames": 16.0,
+				"fps": 15.0,
+				"loop": true
+			},
+			"run": {
+				"start": 64.0,
+				"frames": 14.0,
+				"fps": 15.0,
+				"loop": true
+			},
+			"death": {
+				"start": 78.0,
+				"frames": 20.0,
+				"fps": 15.0,
+				"loop": false
+			},
+			"attack": {
+				"start": 98.0,
+				"frames": 17.0,
+				"fps": 15.0,
+				"loop": true
+			},
+			"work": {
+				"start": 115.0,
+				"frames": 20.0,
+				"fps": 15.0,
+				"loop": true
+			},
+			"build": {
+				"start": 135.0,
+				"frames": 14.0,
+				"fps": 15.0,
+				"loop": true
+			}
+		},
+		"height": 1.9,
+		"ref": {
+			"walk": 1.32,
+			"run": 2.2
+		},
+		"tris": 1064,
+		"tris_far": 544
+	},
+	"pikeman": {
+		"clips": {
+			"idle": {
+				"start": 0.0,
+				"frames": 48.0,
+				"fps": 15.0,
+				"loop": true
+			},
+			"walk": {
+				"start": 48.0,
+				"frames": 16.0,
+				"fps": 15.0,
+				"loop": true
+			},
+			"run": {
+				"start": 64.0,
+				"frames": 14.0,
+				"fps": 15.0,
+				"loop": true
+			},
+			"death": {
+				"start": 78.0,
+				"frames": 20.0,
+				"fps": 15.0,
+				"loop": false
+			},
+			"attack": {
+				"start": 98.0,
+				"frames": 17.0,
+				"fps": 15.0,
+				"loop": true
+			}
+		},
+		"height": 1.9,
+		"ref": {
+			"walk": 1.32,
+			"run": 2.2
+		},
+		"tris": 1454,
+		"tris_far": 839
+	},
+	"swordsman": {
+		"clips": {
+			"idle": {
+				"start": 0.0,
+				"frames": 48.0,
+				"fps": 15.0,
+				"loop": true
+			},
+			"walk": {
+				"start": 48.0,
+				"frames": 16.0,
+				"fps": 15.0,
+				"loop": true
+			},
+			"run": {
+				"start": 64.0,
+				"frames": 14.0,
+				"fps": 15.0,
+				"loop": true
+			},
+			"death": {
+				"start": 78.0,
+				"frames": 20.0,
+				"fps": 15.0,
+				"loop": false
+			},
+			"attack": {
+				"start": 98.0,
+				"frames": 17.0,
+				"fps": 15.0,
+				"loop": true
+			}
+		},
+		"height": 1.9,
+		"ref": {
+			"walk": 1.32,
+			"run": 2.2
+		},
+		"tris": 1616,
+		"tris_far": 850
+	},
+	"crossbow": {
+		"clips": {
+			"idle": {
+				"start": 0.0,
+				"frames": 48.0,
+				"fps": 15.0,
+				"loop": true
+			},
+			"walk": {
+				"start": 48.0,
+				"frames": 16.0,
+				"fps": 15.0,
+				"loop": true
+			},
+			"run": {
+				"start": 64.0,
+				"frames": 14.0,
+				"fps": 15.0,
+				"loop": true
+			},
+			"death": {
+				"start": 78.0,
+				"frames": 20.0,
+				"fps": 15.0,
+				"loop": false
+			},
+			"shoot": {
+				"start": 98.0,
+				"frames": 22.0,
+				"fps": 15.0,
+				"loop": true
+			}
+		},
+		"height": 1.9,
+		"ref": {
+			"walk": 1.32,
+			"run": 2.2
+		},
+		"tris": 1336,
+		"tris_far": 722
+	},
+	"cav_light": {
+		"clips": {
+			"idle": {
+				"start": 0.0,
+				"frames": 48.0,
+				"fps": 15.0,
+				"loop": true
+			},
+			"walk": {
+				"start": 48.0,
+				"frames": 20.0,
+				"fps": 15.0,
+				"loop": true
+			},
+			"run": {
+				"start": 68.0,
+				"frames": 15.0,
+				"fps": 15.0,
+				"loop": true
+			},
+			"attack": {
+				"start": 83.0,
+				"frames": 17.0,
+				"fps": 15.0,
+				"loop": true
+			},
+			"death": {
+				"start": 100.0,
+				"frames": 18.0,
+				"fps": 15.0,
+				"loop": false
+			}
+		},
+		"height": 2.65,
+		"ref": {
+			"walk": 1.05,
+			"run": 3.75
+		},
+		"tris": 2560,
+		"tris_far": 1496
+	},
+	"cav_heavy": {
+		"clips": {
+			"idle": {
+				"start": 0.0,
+				"frames": 48.0,
+				"fps": 15.0,
+				"loop": true
+			},
+			"walk": {
+				"start": 48.0,
+				"frames": 20.0,
+				"fps": 15.0,
+				"loop": true
+			},
+			"run": {
+				"start": 68.0,
+				"frames": 15.0,
+				"fps": 15.0,
+				"loop": true
+			},
+			"attack": {
+				"start": 83.0,
+				"frames": 17.0,
+				"fps": 15.0,
+				"loop": true
+			},
+			"death": {
+				"start": 100.0,
+				"frames": 18.0,
+				"fps": 15.0,
+				"loop": false
+			}
+		},
+		"height": 2.65,
+		"ref": {
+			"walk": 1.05,
+			"run": 3.75
+		},
+		"tris": 3014,
+		"tris_far": 1710
+	},
+	"general": {
+		"clips": {
+			"idle": {
+				"start": 0.0,
+				"frames": 48.0,
+				"fps": 15.0,
+				"loop": true
+			},
+			"walk": {
+				"start": 48.0,
+				"frames": 20.0,
+				"fps": 15.0,
+				"loop": true
+			},
+			"run": {
+				"start": 68.0,
+				"frames": 15.0,
+				"fps": 15.0,
+				"loop": true
+			},
+			"attack": {
+				"start": 83.0,
+				"frames": 17.0,
+				"fps": 15.0,
+				"loop": true
+			},
+			"death": {
+				"start": 100.0,
+				"frames": 18.0,
+				"fps": 15.0,
+				"loop": false
+			}
+		},
+		"height": 2.65,
+		"ref": {
+			"walk": 1.05,
+			"run": 3.75
+		},
+		"tris": 4088,
+		"tris_far": 2820
+	},
+	"catapult": {
+		"clips": {
+			"idle": {
+				"start": 0.0,
+				"frames": 30.0,
+				"fps": 15.0,
+				"loop": true
+			},
+			"walk": {
+				"start": 30.0,
+				"frames": 24.0,
+				"fps": 15.0,
+				"loop": true
+			},
+			"attack": {
+				"start": 54.0,
+				"frames": 45.0,
+				"fps": 15.0,
+				"loop": true
+			},
+			"death": {
+				"start": 99.0,
+				"frames": 18.0,
+				"fps": 15.0,
+				"loop": false
+			}
+		},
+		"height": 2.4,
+		"ref": {
+			"walk": 2.9,
+			"run": 2.9
+		},
+		"tris": 4532,
+		"tris_far": 2976
+	}
+}
