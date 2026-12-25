@@ -39,6 +39,8 @@ func _ready() -> void:
 	var sample := OS.get_cmdline_user_args().has("--sample")
 	if sample:
 		cfg = BattleSample.config()
+	if OS.get_cmdline_user_args().has("--sandbox"):
+		cfg.sandbox = true
 	var quality := Settings.quality()
 	var t0 := Time.get_ticks_msec()
 	map = MapGenerator.generate(cfg.map_type, cfg.map_size, cfg.players, cfg.seed_value)
@@ -153,8 +155,20 @@ func _make_overlay() -> void:
 	_fps_label = Label.new()
 	_fps_label.position = Vector2(30, 124)
 	_fps_label.add_theme_font_size_override("font_size", 28)
-	_fps_label.visible = bool(Settings.get_value("show_fps"))
+	_fps_label.visible = bool(Settings.get_value("show_fps")) or TestTools.ENABLED
+	_fps_label.add_theme_constant_override("outline_size", 8)
+	_fps_label.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.8))
 	layer.add_child(_fps_label)
+	if TestTools.ENABLED:
+		var cheat := Button.new()
+		cheat.name = "CheatButton"
+		cheat.text = "+100k (test)"
+		cheat.focus_mode = Control.FOCUS_NONE
+		cheat.add_theme_font_size_override("font_size", 28)
+		cheat.position = Vector2(30, 172)
+		cheat.custom_minimum_size = Vector2(210, 72)
+		cheat.pressed.connect(func() -> void: TestTools.cheat(state, pid))
+		layer.add_child(cheat)
 
 
 # --- Controller API used by the HUD ------------------------------------------------
@@ -614,7 +628,7 @@ func _process(delta: float) -> void:
 		view.show_ghost(_placing, _place_pos, err == "")
 		hud.show_placement(_screen_of(_place_pos), err == "", err, _placing)
 	if _fps_label.visible:
-		_fps_label.text = "FPS %d" % Engine.get_frames_per_second()
+		_fps_label.text = "FPS %d%s" % [Engine.get_frames_per_second(), "  SANDBOX" if state.sandbox else ""]
 
 
 func _notification(what: int) -> void:

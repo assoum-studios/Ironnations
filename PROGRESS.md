@@ -1,7 +1,13 @@
 # Iron Nations — Progress
 
-## Status: Milestone 3 (Units and combat) — COMPLETE (25 Dec 2026). The new look is approved and in this branch. Next: milestone 4.
-Branch: `m4-look-base` (M3 commit `2d0c70b` plus the approved look). Read `docs/M4_NOTES.md` first: the owner's notes for milestone 4. No CI run or APK build: owner must say "start".
+## Status: Milestone 4 IN PROGRESS (branch `claude/zealous-ptolemy-1qbyua`, from `m4-look-base` acc63c2).
+Read `docs/M4_NOTES.md` first. Owner's go-ahead for M4: one test APK via GitHub Actions only when everything is done and tests pass.
+
+## Milestone 4 checklist (update after each part)
+- [x] Part 3 test tools: `scripts/core/test_tools.gd` (one switch `ENABLED`): cheat button "+100k (test)" in the match (100k of every resource, no pop/Settlement limit), "Sandbox (test)" on the main menu (only the human player, no win/lose; flag `--sandbox`), FPS counter always on in test builds. Tests `tests/test_tools.gd`.
+- [ ] Part 1 look and weak spots: look in normal matches, Dawn/Bronze buildings, melee spacing, sounds, draw calls, Powder+ check.
+- [ ] Part 2 M4 rules: Settlement rules, capture, Capital hold, defeat/allied victory, Bazaar + trade carts, Scholar Hall/Insight, Monuments, tests.
+- [ ] Final: tools/check.sh passes, one APK via Actions, report to owner.
 
 ## Look sample (after M3, APPROVED by the owner on 26 Dec 2026: "I love it")
 - One staged battle beside a Crowns town in the normal match scene: run the world scene with `-- --sample` (play it) or `-- --sample --demo` (scripted touches, used for the video). Code: `scripts/world/battle_sample.gd`.

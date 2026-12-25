@@ -18,6 +18,8 @@ var gatherers := {}              # resource -> number of workers/scholars produc
 var advancing := false
 var city_index: int = 0
 var defeated := false
+var no_limits := false            # TestTools cheat: no population or Settlement limit
+var team: int = -1                # allies share a team (diplomacy in M5); -1 = alone
 var age_reached_s: Array[float] = [0.0]
 
 

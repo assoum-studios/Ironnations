@@ -61,6 +61,11 @@ func _ready() -> void:
 	var play := UIUtil.button("Play", true, 600)
 	play.pressed.connect(_on_play)
 	col.add_child(play)
+	if TestTools.sandbox_allowed():
+		var sandbox := UIUtil.button("Sandbox (test)", false, 600)
+		sandbox.tooltip_text = "No enemies, nothing attacks, no win or lose screen"
+		sandbox.pressed.connect(_on_sandbox)
+		col.add_child(sandbox)
 	var settings := UIUtil.button("Settings", false, 600)
 	settings.pressed.connect(func() -> void: _show_toast("Settings arrive in milestone 6."))
 	col.add_child(settings)
@@ -99,6 +104,12 @@ func _ready() -> void:
 
 func _on_play() -> void:
 	MatchConfig.current = MatchConfig.default_config()
+	get_tree().change_scene_to_file(WORLD)
+
+
+func _on_sandbox() -> void:
+	MatchConfig.current = MatchConfig.default_config()
+	MatchConfig.current.sandbox = true
 	get_tree().change_scene_to_file(WORLD)
 
 

@@ -42,6 +42,7 @@ var combat: CombatSystem
 var nav := NavGrid.new()
 var winner: int = -1             # winning player, or -1
 var over := false                # match finished (victory or the human's defeat)
+var sandbox := false             # TestTools Sandbox: only the human player, no win or lose
 var _work_count := {}            # building id -> working units (rebuilt each tick)
 
 
@@ -62,7 +63,8 @@ static func create(m: MapData, cfg: MatchConfig) -> GameState:
 		if not color_ids.has(c.id):
 			color_ids.append(c.id)
 	var start_stock := DataDB.starting_resources(cfg.starting_resources, cfg.starting_age)
-	for i in m.starts.size():
+	gs.sandbox = cfg.sandbox and TestTools.sandbox_allowed()
+	for i in (1 if gs.sandbox else m.starts.size()):
 		var p := PlayerState.new()
 		p.id = i
 		p.human = i == 0
@@ -168,6 +170,8 @@ func unit_near(p: Vector2, radius: float, pid: int = -1) -> SimUnit:
 # --- Rules: population, limits, caps -------------------------------------------
 
 func pop_cap(pid: int) -> int:
+	if players[pid].no_limits:
+		return 9999
 	return DataDB.pop_cap(players[pid].civics_done)
 
 
@@ -192,6 +196,8 @@ func _unit_pop(unit_id: String) -> int:
 
 
 func settlement_limit(pid: int) -> int:
+	if players[pid].no_limits:
+		return 99
 	return DataDB.settlement_limit(players[pid].civics_done, false)
 
 
@@ -588,6 +594,8 @@ func defeat(pid: int) -> void:
 		if b.owner == pid:
 			_remove_building(b, "destroyed")
 	player_defeated.emit(pid)
+	if sandbox:
+		return
 	var alive: Array[int] = []
 	for o in players:
 		if not o.defeated:

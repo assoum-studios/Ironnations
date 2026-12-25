@@ -13,6 +13,7 @@ var starting_resources: String = "standard"
 var early_peace_min: int = 5
 var player_nation: String = "romans"
 var player_color: String = "blue"
+var sandbox := false             # TestTools: no enemies, nothing attacks, no win or lose
 
 
 static func default_config() -> MatchConfig:
@@ -24,4 +25,4 @@ static func default_config() -> MatchConfig:
 func to_dict() -> Dictionary:
 	return {"map_type": map_type, "map_size": map_size, "players": players, "seed": seed_value,
 		"starting_age": starting_age, "starting_resources": starting_resources,
-		"early_peace_min": early_peace_min, "player_nation": player_nation, "player_color": player_color}
+		"early_peace_min": early_peace_min, "player_nation": player_nation, "player_color": player_color, "sandbox": sandbox}
