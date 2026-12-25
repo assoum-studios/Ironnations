@@ -1220,6 +1220,26 @@ func _tick_units(dt: float) -> void:
 			else:
 				u.group_speed = 0.0
 				_arrive(u)
+			continue
+		# A unit that stops getting closer (blocked goal, crowding) arrives where it is.
+		var tgt := goal if u.path_i < u.path.size() else u.target
+		if tgt != u.stuck_goal:
+			u.stuck_goal = tgt
+			u.stuck_best = INF
+			u.stuck_t = 0.0
+		var d := u.pos.distance_to(tgt)
+		if d < u.stuck_best - 0.5:
+			u.stuck_best = d
+			u.stuck_t = 0.0
+		else:
+			u.stuck_t += dt
+			if u.stuck_t > 4.0:
+				u.stuck_t = 0.0
+				if u.path_i < u.path.size():
+					u.path_i += 1
+				else:
+					u.group_speed = 0.0
+					_arrive(u)
 
 
 ## Moves a unit one tick toward goal with local building avoidance.

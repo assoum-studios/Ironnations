@@ -41,6 +41,9 @@ var last_hit_s: float = -999.0
 var attrition_t: float = 0.0
 var garrison_id: int = -1        # Settlement the worker hides in
 var flee_from: int = -1          # workplace the worker fled from
+var stuck_goal := Vector2.INF  # progress check: give up a move that makes no headway
+var stuck_best := INF
+var stuck_t := 0.0
 var stat_age: int = -1           # age whose stats the unit currently has
 
 

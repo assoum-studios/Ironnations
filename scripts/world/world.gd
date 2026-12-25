@@ -40,10 +40,10 @@ func _ready() -> void:
 	WorldLook.apply(self, quality)
 	state = GameState.create(map, cfg)
 	for i in range(1, state.players.size()):
-		bots.append(EconomyBot.new(state, i))
+		bots.append(ArmyBot.new(state, i))
 	# Screenshot/demo runs only: the local player is played by a bot too.
 	if OS.get_cmdline_user_args().has("--autoplay"):
-		bots.append(EconomyBot.new(state, pid))
+		bots.append(ArmyBot.new(state, pid))
 		for a in OS.get_cmdline_user_args():
 			if a.begins_with("--warp="):
 				for k in int(float(a.substr(7)) / state.tick_dt):
