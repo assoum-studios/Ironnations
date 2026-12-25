@@ -247,6 +247,22 @@ def gate():
     for sx in (-1, 1): b.tower(sx * 1.45, 0, .82, -.5, 4.3, 12, batter=.14); b.corbel(sx * 1.45, 0, .82, 4.3, 12, .14, .3); b.merlons(sx * 1.45, 0, .96, 4.52, 8, .36, t=.2); b.banner(sx * 1.45, .86, 3.7, .56, 1.6); b.banner(sx * 1.45, -.86, 3.7, .56, 1.6, ry(np.pi))
     b.block(0, 0, 1.7, 1.15, 2.4, 3.5); b.crenels(0, 0, 1.7, 1.2, 3.5, .36, .56, sides='FB'); b.door(0, .30, 1.25, 2.4); b.door(0, -.30, 1.25, 2.4, ry(np.pi)); b.flag(1.45, 0, 4.4, 1.6, .95, .5); b.flag(-1.45, 0, 4.4, 1.6, .95, .5); return b
 
+def monument():
+    """Grand plinth with a stepped obelisk, gold crown on top and four banner posts."""
+    b = Bld(); b.a(bbox((0, .06, 0), (8.6, .30, 8.6), .10), '#d8ccb4', COBB)
+    for i, (w, y0, y1) in enumerate(((7.2, .15, .65), (5.9, .65, 1.15), (4.6, 1.15, 1.65))): b.block(0, 0, w, w, y0, y1, step=.5); b.a(bbox((0, y1 + .02, 0), (w + .18, .14, w + .18), .03), '#efe3cb', STONE)
+    for sx, sz in ((1, 1), (-1, 1), (1, -1), (-1, -1)):
+        x, z = sx * 3.1, sz * 3.1; b.tower(x, z, .34, .6, 2.4, 10, batter=0); b.a(lathe([(.30, 2.4), (.48, 2.62), (.36, 2.78)], 10, (x, 0, z), cap0=False), '#efe3cb', STONE); b.a(lathe([(.33, 2.76), (.22, 2.86), (.02, 2.92)], 9, (x, 0, z)), '#ff7a24', GLOW)
+    b.block(0, 0, 2.2, 2.2, 1.65, 3.2); b.a(bbox((0, 3.24, 0), (2.5, .2, 2.5), .04), '#efe3cb', STONE)
+    rs = [(1.0, 3.3), (.86, 6.8), (.66, 9.4), (.0, 10.4)]; V = []
+    for r, y in rs: V.append([(sx * r, y, sz * r) for sx, sz in ((-1, 1), (1, 1), (1, -1), (-1, -1), (-1, 1))])
+    G = [np.array(v) for v in V]; Vv, F = loft(G, False, False, closed=False); s_ = 1 / 2.9; b.a((Vv, F), '#fff6e4', PLAS, ang=20)
+    b.a(lathe([(.36, 9.2), (.42, 9.5), (.30, 9.7)], 10, cap0=False), GOLD, metal=.8, rough=.35)
+    for sx in (-1, 1): b.banner(sx * .7, 1.12, 3.05, .62, 1.3)
+    b.banner(0, -1.12, 3.05, .9, 1.3, ry(np.pi)); b.flag(0, 0, 10.2, 1.4, .9, .5)
+    b.door(0, 1.12, .8, 1.25, y=1.65)
+    for sx in (-1, 1): b.flag(sx * 3.1, 3.1, 2.9, 1.3, .7, .4)
+    return b
 def P(f):
     b = Bld(); f(b); return b
 def tent(b):
@@ -274,7 +290,7 @@ def pile(b): b.barrel(0, 0); b.barrel(.6, .15); b.crate(-.65, .1, 0, .6, .3); b.
 
 def main():
     o = {}
-    for k, f in dict(settlement_cap=castle, settlement=townhall, house_0=lambda: house(0), house_1=lambda: house(1), house_2=lambda: house(2), garrison=garrison, paddock=paddock, engine_works=engine_works, mill=mill, sails=sails, timber_yard=timber_yard, sawpit=sawpit, forge=forge, archive=archive, scholar_hall=scholar, bazaar=bazaar, field=field, mineshaft=mineshaft, shrine=shrine, lookout=lookout, bastion=bastion, wall=wall, gate=gate).items():
+    for k, f in dict(settlement_cap=castle, settlement=townhall, house_0=lambda: house(0), house_1=lambda: house(1), house_2=lambda: house(2), garrison=garrison, paddock=paddock, engine_works=engine_works, mill=mill, sails=sails, timber_yard=timber_yard, sawpit=sawpit, forge=forge, archive=archive, scholar_hall=scholar, bazaar=bazaar, field=field, mineshaft=mineshaft, shrine=shrine, lookout=lookout, bastion=bastion, wall=wall, gate=gate, monument=monument).items():
         if len(sys.argv) > 1 and k not in sys.argv[1:]: continue
         b = f(); o[k] = pack(b.build(rays=28, reach=1.6, floor=True)); print(k, b.tris(), end='  ', flush=True)
     if len(sys.argv) > 1: json.dump(o, open('build/m_part.json', 'w')); return

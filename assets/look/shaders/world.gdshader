@@ -3,6 +3,9 @@ shader_type spatial;
 render_mode cull_back, diffuse_burley, specular_schlick_ggx;
 #include "res://assets/look/shaders/surface.gdshaderinc"
 uniform float grass_blend = 0.0;   // rocks: grass creeping up from the ground
+// Age style of buildings: 0 Dawn (timber walls, straw roofs), 1 Bronze (plaster walls,
+// clay tiles), 2 Crowns and later (stone and slate, the model as made).
+instance uniform float age_style = 2.0;
 
 void vertex() {
 	v_tint = pow(COLOR.rgb, vec3(2.2));
@@ -22,14 +25,30 @@ void fragment() {
 	vec3 c = v_tint;
 	float rough = v_mrw.y;
 	float metal = v_mrw.x;
+	float lay = v_layer;
+	vec2 uv = UV;
+	float mask = v_mask;
+	vec3 recol = vec3(-1.0);
+	if (age_style < 1.5 && v_layer < 4.5) {
+		if (age_style < 0.5) {
+			if (lay < 0.5) { lay = 3.0; uv *= 1.9; recol = vec3(0.86, 0.66, 0.46); }        // stone -> planks
+			else if (lay < 1.5) { lay = 7.0; uv *= 0.7; recol = vec3(1.05, 0.84, 0.45); mask *= 0.12; }  // tiles -> straw
+			else if (lay < 2.5) { recol = vec3(0.92, 0.80, 0.62); }                          // daub
+			else if (lay > 3.5) { lay = 6.0; }                                               // cobbles -> packed earth
+		} else {
+			if (lay < 0.5) { lay = 2.0; uv *= 0.97; recol = vec3(1.02, 0.94, 0.82); }       // stone -> plaster
+			else if (lay < 1.5) { recol = vec3(0.98, 0.52, 0.34); mask *= 0.35; }            // clay tiles
+		}
+	}
 	if (v_layer < 7.5) {
-		vec3 t = texture(albedo_arr, vec3(UV, v_layer)).rgb;
-		vec3 nt = texture(normal_arr, vec3(UV, v_layer)).rgb;
-		NORMAL = perturb(NORMAL, VERTEX, UV, vec3(nt.xy * 2.0 - 1.0, 1.0) * vec3(1.15, 1.15, 1.0));
+		vec3 t = texture(albedo_arr, vec3(uv, lay)).rgb;
+		vec3 nt = texture(normal_arr, vec3(uv, lay)).rgb;
+		if (recol.x >= 0.0) { t = recol * (0.35 + 1.3 * dot(t, vec3(0.33))); }
+		NORMAL = perturb(NORMAL, VERTEX, uv, vec3(nt.xy * 2.0 - 1.0, 1.0) * vec3(1.15, 1.15, 1.0));
 		rough = nt.b;
 		metal = 0.0;
 		float l = dot(t, vec3(0.45, 0.45, 0.10));
-		c = mix(t * v_tint, team_color * (0.10 + 2.9 * l) * v_tint, v_mask);
+		c = mix(t * v_tint, team_color * (0.10 + 2.9 * l) * v_tint, mask);
 	} else {
 		c = mix(v_tint, team_color * v_tint, v_mask);
 	}

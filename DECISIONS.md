@@ -56,3 +56,11 @@
 - **Units:** same technique as M3 (bone-matrix textures, one MultiMesh per model), but no colour textures and a lighter far model.
 - **Props around the town** (tents, stalls, houses, braziers) are dressing: they block nobody and are only placed by the sample.
 - **The sample scene is staged:** town, armies and wounds are set up at the start and the rival bots are off. Movement, fighting, damage, alerts and HUD are the game's own.
+
+## Milestone 4 (Dec 2026)
+- Dawn and Bronze buildings reuse the Crowns look-kit models; the world shader swaps texture layers by `age_style` (Dawn: stone->planks, tiles->straw, cobbles->earth; Bronze: stone->plaster, terracotta tiles). One model set, no extra draw calls or downloads.
+- Look kit python needs `bpy` + `mathutils.bvhtree` (Blender) only for baked occlusion. The Monument model was made without Blender using a stand-in that only occludes against the ground.
+- Trade cart income is a deterministic rate (Coin/min per cart on a valid route, ∝ distance), paid inside the Coin cap; carts can be killed.
+- `SimBuilding.capital_of` keeps who founded a Capital; `is_capital` means "current owner's Capital". Teams (`PlayerState.team`) exist for allied victory before diplomacy (M5).
+- Units of a defeated nation stay on the map idle and cannot capture.
+- Test tools (cheat, Sandbox, FPS label) sit behind `TestTools.ENABLED` in `scripts/core/test_tools.gd`.

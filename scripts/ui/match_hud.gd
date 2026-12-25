@@ -1361,6 +1361,7 @@ func thumb(type: String) -> Texture2D:
 	mi.mesh = m.mesh
 	vp.add_child(mi)
 	mi.set_instance_shader_parameter("team_color", p.color)
+	mi.set_instance_shader_parameter("age_style", m.get("age_style", 2.0))
 	var cam := Camera3D.new()
 	var fp := float(DataDB.building(type).get("footprint_m", 6))
 	var h: float = m.height

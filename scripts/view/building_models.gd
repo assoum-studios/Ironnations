@@ -34,16 +34,16 @@ static func model(type: String, age: int, color: Color, capital: bool = false) -
 	var key := "%s|%d|%s|%s" % [type, age, color.to_html(false), capital]
 	if _models.has(key):
 		return _models[key]
-	# Age of Crowns uses the flagship look kit; earlier ages still use the village kit.
+	# Every age uses the look kit; Dawn and Bronze restyle it in the shader (age_style).
 	var look := type
 	if type == "settlement" and capital:
 		look = "settlement_cap"
-	if age >= 2 and LookKit.has_model(look):
+	if LookKit.has_model(look):
 		var lm := LookKit.model(look)
 		var ex: Array[Dictionary] = []
 		for e: Array in LOOK_EXTRAS.get(look, []):
 			ex.append({"kind": e[0], "pos": e[1]})
-		var res := {"mesh": lm, "height": lm.get_aabb().end.y, "extras": ex, "look": true}
+		var res := {"mesh": lm, "height": lm.get_aabb().end.y, "extras": ex, "look": true, "age_style": float(mini(age, 2))}
 		_models[key] = res
 		return res
 	var b := _Builder.new(age, color)

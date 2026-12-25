@@ -140,6 +140,7 @@ func _refresh_building(b: SimBuilding, completed_now: bool) -> void:
 	var m := BuildingModels.model(b.type, p.age, p.color, b.is_capital)
 	(v.model as MeshInstance3D).mesh = m.mesh
 	(v.model as MeshInstance3D).set_instance_shader_parameter("team_color", p.color)
+	(v.model as MeshInstance3D).set_instance_shader_parameter("age_style", m.get("age_style", 2.0))
 	v.height = m.height
 	v.age = p.age
 	for e: Node in v.extras:
