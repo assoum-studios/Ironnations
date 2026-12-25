@@ -16,6 +16,12 @@ signal research_finished(pid: int, rid: String, bid: int)
 signal age_advanced(pid: int, age: int)
 signal borders_changed
 signal notice(pid: int, text: String)
+signal unit_died(u: SimUnit)
+signal shot(from: Vector2, to: Vector2, kind: String, pid: int)
+signal strike(uid: int)
+signal building_captured(b: SimBuilding, old_owner: int)
+signal player_defeated(pid: int)
+signal match_over(winner: int)
 
 const GATHER_TYPES := {"field": "harvest", "sawpit": "lumber", "mineshaft": "ore"}
 const BOOST_TYPES := {"mill": "harvest", "timber_yard": "lumber", "forge": "ore"}
@@ -32,6 +38,11 @@ var tick_dt: float = 0.1
 var _next_id: int = 1
 var _by_id := {}
 var _accum: float = 0.0
+var combat: CombatSystem
+var nav := NavGrid.new()
+var winner: int = -1             # winning player, or -1
+var over := false                # match finished (victory or the human's defeat)
+var _work_count := {}            # building id -> working units (rebuilt each tick)
 
 
 # --- Setup -------------------------------------------------------------------
@@ -40,6 +51,8 @@ static func create(m: MapData, cfg: MatchConfig) -> GameState:
 	var gs := GameState.new()
 	gs.map = m
 	gs.tick_dt = 1.0 / float(DataDB.balance().match.simulation_hz)
+	gs.combat = CombatSystem.new(gs)
+	gs.nav.setup(m.half())
 	var colors: Array = DataDB.player_colors()
 	var nations := ["romans", "arabs", "chinese"]
 	nations.erase(cfg.player_nation)
@@ -267,6 +280,23 @@ func _refund(pid: int, cost: Dictionary, fraction: float) -> void:
 
 # --- Borders -------------------------------------------------------------------
 
+var _push := {}                  # settlement id -> border push from Shrine / Bastion
+
+
+func _update_push() -> void:
+	_push.clear()
+	var bd: Dictionary = DataDB.balance().borders
+	for b in buildings:
+		if b.complete and (b.type == "shrine" or b.type == "bastion"):
+			var add := float(bd.shrine_push_m if b.type == "shrine" else bd.bastion_push_m)
+			_push[b.settlement_id] = maxf(float(_push.get(b.settlement_id, 0.0)), add)
+
+
+## Border radius of one Settlement (age, nation, Shrine / Bastion push).
+func settlement_radius(s: SimBuilding) -> float:
+	return border_radius(s.owner) + float(_push.get(s.id, 0.0))
+
+
 ## The Settlement holding a point (strongest influence wins), or null.
 func territory_settlement(p: Vector2) -> SimBuilding:
 	var best: SimBuilding = null
@@ -274,7 +304,7 @@ func territory_settlement(p: Vector2) -> SimBuilding:
 	for b in buildings:
 		if b.type != "settlement" or not b.complete:
 			continue
-		var inf := border_radius(b.owner) - b.pos.distance_to(p)
+		var inf := border_radius(b.owner) + float(_push.get(b.id, 0.0)) - b.pos.distance_to(p)
 		if inf > best_inf:
 			best_inf = inf
 			best = b
@@ -418,7 +448,9 @@ func _add_building(pid: int, type: String, p: Vector2, complete: bool) -> SimBui
 	b.type = type
 	b.owner = pid
 	b.pos = p
-	b.footprint = float(d.get("footprint_m", 5))
+	b.footprint = float(d.get("footprint_m", WALL_SEG if type == "wall" or type == "gate" else 5))
+	if type == "gate":
+		d = DataDB.building("wall")
 	b.max_hp = float(d.hp) * players[pid].nation_mod("building_hp_mult", "building", type)
 	b.complete = complete
 	b.progress = 1.0 if complete else 0.0
@@ -440,6 +472,7 @@ func _add_building(pid: int, type: String, p: Vector2, complete: bool) -> SimBui
 			b.slots = int(map.nodes[b.node_index].slots) if b.node_index >= 0 else 1
 	buildings.append(b)
 	_by_id[b.id] = b
+	nav.mark(b, true)
 	building_added.emit(b)
 	if complete:
 		_on_completed(b, false)
@@ -479,10 +512,14 @@ func _remove_building(b: SimBuilding, reason: String) -> void:
 	for u in units:
 		if u.task_id == b.id:
 			_set_idle(u)
+	for u in garrisoned_in(b.id):
+		ungarrison_unit(u)
 	buildings.erase(b)
 	_by_id.erase(b.id)
+	nav.rebuild(buildings)
 	building_removed.emit(b, reason)
-	if b.type == "settlement" and b.complete:
+	if (b.type == "settlement" or b.type == "shrine" or b.type == "bastion") and b.complete:
+		_update_push()
 		borders_changed.emit()
 
 
@@ -497,19 +534,145 @@ func damage_building(bid: int, amount: float) -> void:
 		_remove_building(b, "destroyed")
 
 
+# --- Capture and defeat (basic; milestone 4 adds the Capital hold countdown) -----
+
+func capture_settlement(sb: SimBuilding, pid: int) -> void:
+	var old := sb.owner
+	for u in garrisoned_in(sb.id):
+		ungarrison_unit(u)
+	sb.owner = pid
+	sb.is_capital = false
+	sb.hp = sb.max_hp * 0.5
+	sb.queue.clear()
+	sb.research = {}
+	sb.rally = Vector2.INF
+	for b in buildings.duplicate():
+		if b == sb or b.settlement_id != sb.id or b.owner != old:
+			continue
+		match String(DataDB.building("wall" if b.type == "gate" else b.type).get("capture_rule", "transfer")):
+			"destroy":
+				_remove_building(b, "destroyed")
+			"keep":
+				pass
+			_:
+				for u in units:
+					if u.task_id == b.id:
+						_set_idle(u)
+				if not b.research.is_empty() and b.research.advance:
+					players[old].advancing = false
+				b.owner = pid
+				b.queue.clear()
+				b.research = {}
+				b.scholars = 0
+	nav.rebuild(buildings)
+	_update_push()
+	building_captured.emit(sb, old)
+	notice.emit(pid, "%s captured!" % sb.name)
+	notice.emit(old, "%s has fallen" % sb.name)
+	borders_changed.emit()
+	if settlements_of(old).is_empty():
+		defeat(old)
+
+
+## A nation with no Settlement left is out (its remaining units and buildings
+## are removed; milestone 4 handles leftovers in detail).
+func defeat(pid: int) -> void:
+	var p := players[pid]
+	if p.defeated:
+		return
+	p.defeated = true
+	for u in units.duplicate():
+		if u.owner == pid:
+			kill_unit(u)
+	for b in buildings.duplicate():
+		if b.owner == pid:
+			_remove_building(b, "destroyed")
+	player_defeated.emit(pid)
+	var alive: Array[int] = []
+	for o in players:
+		if not o.defeated:
+			alive.append(o.id)
+	if alive.size() == 1:
+		winner = alive[0]
+		over = true
+		match_over.emit(winner)
+	elif players[pid].human:
+		over = true
+		match_over.emit(-1)
+
+
+# --- Walls & Gates (brief 8: drag to place) ----------------------------------------
+
+const WALL_SEG := 3.0
+
+## Segment centres of a wall dragged from a to b.
+func wall_points(a: Vector2, b: Vector2) -> Array[Vector2]:
+	var out: Array[Vector2] = []
+	var n := maxi(1, int(round(a.distance_to(b) / WALL_SEG)))
+	for i in n:
+		out.append(a.lerp(b, (float(i) + 0.5) / float(n)))
+	return out
+
+
+func wall_cost(pid: int, n: int) -> Dictionary:
+	var c: Dictionary = DataDB.building("wall").cost_per_segment
+	var out := {}
+	for k in c:
+		out[k] = int(c[k]) * n
+	return out
+
+
+## Places a wall line; the middle segment of walls of 4+ segments is a Gate
+## that only lets its owner through. Returns {ok, reason, ids}.
+func place_wall(pid: int, a: Vector2, b: Vector2, builder_ids: Array = []) -> Dictionary:
+	var d := DataDB.building("wall")
+	if int(d.age) > players[pid].age:
+		return {"ok": false, "reason": "Requires %s" % DataDB.age(int(d.age)).name, "ids": []}
+	var ok_pts: Array[Vector2] = []
+	for p in wall_points(a, b):
+		if territory_owner(p) != pid or map.water_at(p) >= 0.15:
+			continue
+		var blocked := false
+		for o in buildings:
+			var g := (o.footprint + WALL_SEG) * 0.5 - 0.2
+			if absf(o.pos.x - p.x) < g and absf(o.pos.y - p.y) < g:
+				blocked = true
+				break
+		if not blocked:
+			ok_pts.append(p)
+	if ok_pts.is_empty():
+		return {"ok": false, "reason": "Walls must be inside your borders", "ids": []}
+	var cost := wall_cost(pid, ok_pts.size())
+	var miss := missing_text(pid, cost)
+	if miss != "":
+		return {"ok": false, "reason": miss, "ids": []}
+	_pay(pid, cost)
+	var ids := []
+	for i in ok_pts.size():
+		var type := "gate" if ok_pts.size() >= 4 and i == ok_pts.size() / 2 else "wall"
+		var w := _add_building(pid, type, ok_pts[i], false)
+		w.paid = wall_cost(pid, 1)
+		ids.append(w.id)
+	var k := 0
+	for uid in builder_ids:
+		var u := get_unit(uid)
+		if u != null and u.type == "worker":
+			_send_to_build(u, get_building(ids[k % ids.size()]))
+			k += 1
+	return {"ok": true, "reason": "", "ids": ids}
+
+
 # --- Workers -------------------------------------------------------------------
 
 func _spawn_unit(pid: int, type: String, p: Vector2) -> SimUnit:
-	var d := DataDB.support_unit(type)
 	var u := SimUnit.new()
 	u.id = _new_id()
 	u.type = type
 	u.owner = pid
-	u.pos = p
-	u.target = p
-	u.max_hp = float(d.stats.hp)
-	u.hp = u.max_hp
-	u.speed = float(d.stats.speed_m_s)
+	u.pos = nav.nearest_free(p, pid)
+	u.target = u.pos
+	u.stance = String(DataDB.raw.units.default_stance)
+	combat.refresh_unit(u)
 	units.append(u)
 	_by_id[u.id] = u
 	unit_added.emit(u)
@@ -518,12 +681,39 @@ func _spawn_unit(pid: int, type: String, p: Vector2) -> SimUnit:
 
 func _set_idle(u: SimUnit) -> void:
 	u.detour = Vector2.INF
+	u.path = PackedVector2Array()
+	u.group_speed = 0.0
 	u.state = SimUnit.State.IDLE
 	u.task_id = -1
 	u.target = u.pos
+	u.target_uid = -1
+	u.target_bid = -1
+	u.attack_move = false
+	u.ordered_target = false
+
+
+## Idle after a fight, remembering where a Defensive unit stands guard.
+func set_idle_keep_home(u: SimUnit) -> void:
+	var h := u.home
+	_set_idle(u)
+	if h != Vector2.INF and u.stance == "defensive" and h.distance_to(u.pos) > 2.0:
+		order_move([u.id], h)
+	u.home = Vector2.INF
+
+
+## Removes a unit that died (corpse handled by the view).
+func kill_unit(u: SimUnit) -> void:
+	if not units.has(u):
+		return
+	u.hp = 0.0
+	units.erase(u)
+	_by_id.erase(u.id)
+	unit_died.emit(u)
+	unit_removed.emit(u)
 
 
 func _send_to_build(u: SimUnit, b: SimBuilding) -> void:
+	_set_idle(u)
 	u.task_id = b.id
 	u.detour = Vector2.INF
 	u.state = SimUnit.State.MOVING
@@ -572,6 +762,7 @@ func _send_to_work(u: SimUnit, b: SimBuilding) -> bool:
 	var slot := 0
 	while used.has(slot):
 		slot += 1
+	_set_idle(u)
 	u.task_id = b.id
 	u.detour = Vector2.INF
 	u.slot_index = slot
@@ -590,10 +781,34 @@ func order_at(uids: Array, p: Vector2) -> String:
 			mine.append(u)
 	if mine.is_empty():
 		return ""
+	var pid := mine[0].owner
+	var enemy := combat.nearest_enemy_unit(pid, p, 1.6, false) if combat != null else null
+	if enemy != null:
+		order_attack(uids, enemy.id, -1)
+		return "attack"
+	if b != null and combat.hostile(pid, b.owner):
+		order_attack(uids, -1, b.id)
+		return "attack"
+	if b != null and b.owner == pid and b.type == "settlement" and b.complete:
+		var all_workers := true
+		for u in mine:
+			if u.type != "worker":
+				all_workers = false
+		if all_workers:
+			var n := 0
+			for u in mine:
+				if garrison(u.id, b.id):
+					n += 1
+			if n < mine.size():
+				notice.emit(pid, "Settlement garrison is full")
+			return "garrison"
 	if b != null and b.owner == mine[0].owner:
 		if not b.complete:
 			for u in mine:
-				_send_to_build(u, b)
+				if u.type == "worker":
+					_send_to_build(u, b)
+				else:
+					_move(u, p, 0, 1)
 			return "build"
 		if GATHER_TYPES.has(b.type):
 			var sent := 0
@@ -605,18 +820,144 @@ func order_at(uids: Array, p: Vector2) -> String:
 			if sent < mine.size():
 				notice.emit(mine[0].owner, "%s is full" % DataDB.building(b.type).name)
 			return "work"
-	for i in mine.size():
-		_move(mine[i], p, i, mine.size())
+	order_move(uids, p)
 	return "move"
 
 
-func order_move(uids: Array, p: Vector2) -> void:
-	var i := 0
+const RANK := {"infantry": 0, "cavalry": 0, "general": 1, "civilian": 1, "ranged": 2, "siege": 3}
+
+
+## Group move with auto-formation (brief 9.5): melee in front, ranged behind,
+## siege at the back, all on one shared path at the pace of the slowest.
+func order_move(uids: Array, p: Vector2, attack_move := false) -> void:
+	var group: Array[SimUnit] = []
 	for uid in uids:
 		var u := get_unit(uid)
-		if u != null:
-			_move(u, p, i, uids.size())
-			i += 1
+		if u != null and u.state != SimUnit.State.GARRISONED:
+			group.append(u)
+	if group.is_empty():
+		return
+	p = map_clamp(p)
+	var centre := Vector2.ZERO
+	var slowest := INF
+	for u in group:
+		centre += u.pos
+		slowest = minf(slowest, u.speed)
+	centre /= float(group.size())
+	var fwd := (p - centre).normalized()
+	if fwd == Vector2.ZERO:
+		fwd = Vector2(0, -1)
+	var right := Vector2(-fwd.y, fwd.x)
+	group.sort_custom(func(a: SimUnit, b: SimUnit) -> bool:
+		var ra: int = RANK.get(a.cls, 1)
+		var rb: int = RANK.get(b.cls, 1)
+		if ra != rb:
+			return ra < rb
+		return a.id < b.id)
+	var n := group.size()
+	var cols := maxi(1, ceili(sqrt(float(n) * 2.0)))
+	var spacing := 1.6
+	var shared := PackedVector2Array()
+	if n > 1 or centre.distance_to(p) > 10.0:
+		shared = nav.find_path(group[0].pos if n == 1 else centre, p, group[0].owner)
+	for i in n:
+		var u := group[i]
+		var row := i / cols
+		var in_row := mini(cols, n - row * cols)
+		var col := i % cols
+		var off := right * (float(col) - float(in_row - 1) * 0.5) * spacing - fwd * float(row) * spacing * (1.4 if u.cls in ["cavalry", "siege"] else 1.0)
+		if n == 1:
+			off = Vector2.ZERO
+		u.task_id = -1
+		u.detour = Vector2.INF
+		u.state = SimUnit.State.MOVING
+		u.target_uid = -1
+		u.target_bid = -1
+		u.ordered_target = false
+		u.attack_move = attack_move
+		u.home = Vector2.INF
+		u.target = nav.nearest_free(map_clamp(p + off), u.owner)
+		u.group_speed = slowest if n > 1 else 0.0
+		u.path = PackedVector2Array()
+		u.path_i = 0
+		for w in shared:
+			var wp: Vector2 = w + off * 0.5
+			u.path.append(wp if nav.walkable_at(wp, u.owner) else w)
+		if u.path.size() > 0:
+			u.path[u.path.size() - 1] = u.target
+
+
+func order_attack(uids: Array, target_uid: int, target_bid: int) -> void:
+	var goal := Vector2.ZERO
+	var tu := get_unit(target_uid)
+	var tb := get_building(target_bid)
+	if tu == null and tb == null:
+		return
+	goal = tu.pos if tu != null else tb.pos
+	for uid in uids:
+		var u := get_unit(uid)
+		if u == null or u.attack <= 0.0 or u.state == SimUnit.State.GARRISONED:
+			continue
+		_set_idle(u)
+		u.target_uid = target_uid
+		u.target_bid = target_bid
+		u.ordered_target = true
+		u.state = SimUnit.State.ATTACKING
+		u.target = goal
+		if u.pos.distance_to(goal) > 14.0:
+			u.path = nav.find_path(u.pos, goal, u.owner)
+
+
+func set_stance(uids: Array, stance: String) -> void:
+	for uid in uids:
+		var u := get_unit(uid)
+		if u != null and u.is_military():
+			u.stance = stance
+			if stance == "hold":
+				_set_idle(u)
+
+
+# --- Garrison (brief 9.5: workers hide in Settlements and add arrows) -------------
+
+func garrisoned_in(bid: int) -> Array[SimUnit]:
+	var out: Array[SimUnit] = []
+	for u in units:
+		if u.garrison_id == bid and u.state == SimUnit.State.GARRISONED:
+			out.append(u)
+	return out
+
+
+func garrison(uid: int, bid: int) -> bool:
+	var u := get_unit(uid)
+	var b := get_building(bid)
+	if u == null or b == null or u.type != "worker" or b.type != "settlement" or not b.complete or b.owner != u.owner:
+		return false
+	if u.garrison_id == bid:
+		return true
+	if garrisoned_in(bid).size() >= int(DataDB.balance().settlements.max_garrison):
+		return false
+	_set_idle(u)
+	u.garrison_id = bid
+	u.state = SimUnit.State.GARRISONED
+	u.pos = b.pos
+	u.target = b.pos
+	return true
+
+
+func ungarrison_unit(u: SimUnit) -> void:
+	var b := get_building(u.garrison_id)
+	u.garrison_id = -1
+	u.state = SimUnit.State.IDLE
+	var a := float(u.id % 12) / 12.0 * TAU
+	if b != null:
+		u.pos = nav.nearest_free(b.pos + Vector2(cos(a), sin(a)) * (b.footprint * 0.5 + 1.5), u.owner)
+	u.target = u.pos
+
+
+func ungarrison(bid: int) -> void:
+	for u in garrisoned_in(bid):
+		u.flee_from = -1
+		ungarrison_unit(u)
 
 
 func order_stop(uids: Array) -> void:
@@ -661,12 +1002,28 @@ func train_error(bid: int, unit_id: String) -> String:
 	if not d.get("trains", []).has(unit_id):
 		return "Cannot train that here"
 	var ud := DataDB.support_unit(unit_id)
-	if ud.is_empty():
+	var line := DataDB.unit_line(unit_id)
+	if ud.is_empty() and line.is_empty():
 		return "Arrives in a later update"
-	if int(ud.get("age", 0)) > players[b.owner].age:
+	if not line.is_empty():
+		var nm: Variant = line.names[mini(players[b.owner].age, line.names.size() - 1)]
+		if nm == null:
+			for i in line.names.size():
+				if line.names[i] != null:
+					return "Requires %s" % DataDB.age(i).name
+	elif int(ud.get("age", 0)) > players[b.owner].age:
 		return "Requires %s" % DataDB.age(int(ud.age)).name
-	if unit_id == "trade_cart" or unit_id == "general":
+	if unit_id == "trade_cart":
 		return "Arrives in a later update"
+	if unit_id == "general":
+		var n := units_of(b.owner, "general").size()
+		for o in buildings:
+			if o.owner == b.owner:
+				for q in o.queue:
+					if q.unit == "general":
+						n += 1
+		if n >= int(DataDB.balance().general.max_per_player):
+			return "Only one General at a time"
 	var qmax := int(DataDB.balance().training.queue_max)
 	if b.queue.size() >= qmax:
 		return "Queue full"
@@ -684,9 +1041,18 @@ func train(bid: int, unit_id: String) -> Dictionary:
 	var b := get_building(bid)
 	var cost := unit_cost(b.owner, unit_id)
 	_pay(b.owner, cost)
-	var t := float(DataDB.support_unit(unit_id).train_time_s) * players[b.owner].nation_mod("train_time_mult")
+	var t := train_time(b.owner, unit_id)
 	b.queue.append({"unit": unit_id, "t_left": t, "total": t, "cost": cost})
 	return {"ok": true, "reason": ""}
+
+
+func train_time(pid: int, unit_id: String) -> float:
+	var d := DataDB.unit_line(unit_id)
+	if d.is_empty():
+		d = DataDB.support_unit(unit_id)
+	if not players[pid].mods.get("train_time_fixed_s", []).is_empty():
+		return float(DataDB.balance().training.iron_will_train_time_s)
+	return float(d.train_time_s) * players[pid].nation_mod("train_time_mult", "unit", unit_id)
 
 
 func cancel_train(bid: int, index: int) -> void:
@@ -829,7 +1195,10 @@ func alpha() -> float:
 func tick() -> void:
 	var dt := tick_dt
 	time_s += dt
+	if over:
+		return
 	_tick_units(dt)
+	combat.tick(dt)
 	_tick_buildings(dt)
 	market.tick(dt)
 	_update_income()
@@ -843,37 +1212,59 @@ func _tick_units(dt: float) -> void:
 		if u.state != SimUnit.State.MOVING:
 			continue
 		var goal := u.target
-		if u.detour != Vector2.INF:
-			goal = u.detour
-		else:
-			var d := _detour_for(u)
-			if d != Vector2.INF:
-				u.detour = d
-				goal = d
-		var to := goal - u.pos
-		var step := u.speed * dt
-		if to.length() <= step:
-			u.pos = goal
-			if u.detour != Vector2.INF:
-				u.detour = Vector2.INF
+		if u.path_i < u.path.size():
+			goal = u.path[u.path_i]
+		if step_unit(u, dt, goal, false):
+			if u.path_i < u.path.size():
+				u.path_i += 1
 			else:
+				u.group_speed = 0.0
 				_arrive(u)
-		else:
-			var dir := to.normalized()
-			u.heading = atan2(dir.x, dir.y)
-			u.pos += dir * step
+
+
+## Moves a unit one tick toward goal with local building avoidance.
+## Returns true on arrival. chase = following a moving enemy.
+func step_unit(u: SimUnit, dt: float, goal: Vector2, chase: bool) -> bool:
+	if chase and u.path_i < u.path.size():
+		if u.pos.distance_to(u.path[u.path_i]) < 1.0:
+			u.path_i += 1
+		if u.path_i < u.path.size():
+			goal = u.path[u.path_i]
+	var final_goal := goal
+	if u.detour != Vector2.INF:
+		goal = u.detour
+	else:
+		var d := _detour_for(u, final_goal)
+		if d != Vector2.INF:
+			u.detour = d
+			goal = d
+	var to := goal - u.pos
+	var spd := u.group_speed if u.group_speed > 0.0 else u.speed
+	var step := spd * dt
+	if to.length() <= step:
+		u.pos = goal
+		if u.detour != Vector2.INF:
+			u.detour = Vector2.INF
+			return false
+		return true
+	var dir := to.normalized()
+	u.heading = atan2(dir.x, dir.y)
+	u.pos += dir * step
+	return false
 
 
 ## Simple building avoidance: if the straight line to the target crosses a
 ## building, walk to the best corner of its (padded) footprint first.
 ## Full group pathfinding arrives with milestone 3.
-func _detour_for(u: SimUnit) -> Vector2:
+func _detour_for(u: SimUnit, goal: Vector2) -> Vector2:
 	var hit: SimBuilding = null
 	var hit_t := INF
 	for b in buildings:
-		if b.id == u.task_id:
+		if b.id == u.task_id or b.id == u.target_bid or (b.type == "gate" and b.owner == u.owner):
 			continue
-		var t := _seg_box_t(u.pos, u.target, b.pos, b.footprint * 0.5 + 0.3)
+		if absf(b.pos.x - u.pos.x) > 40.0 or absf(b.pos.y - u.pos.y) > 40.0:
+			continue
+		var t := _seg_box_t(u.pos, goal, b.pos, b.footprint * 0.5 + 0.3)
 		if t < hit_t:
 			hit_t = t
 			hit = b
@@ -888,7 +1279,7 @@ func _detour_for(u: SimUnit) -> Vector2:
 			continue
 		if _seg_box_t(u.pos, corner, hit.pos, hit.footprint * 0.5 + 0.3) < INF:
 			continue
-		var cost := u.pos.distance_to(corner) + corner.distance_to(u.target)
+		var cost := u.pos.distance_to(corner) + corner.distance_to(goal)
 		if cost < best_cost:
 			best_cost = cost
 			best = corner
@@ -958,7 +1349,8 @@ func _tick_buildings(dt: float) -> void:
 					n += 1
 			if n > 0:
 				var mult := float(speeds.get(str(mini(n, 4)), 1.0)) + maxf(0.0, n - 4) * float(c.extra_builder_step)
-				var t := float(DataDB.building(b.type).build_time_s) * players[b.owner].nation_mod("build_time_mult", "building", b.type)
+				var bd := DataDB.building("wall" if b.type == "gate" else b.type)
+				var t := float(bd.get("build_time_s", bd.get("build_time_s_per_segment", 3))) * players[b.owner].nation_mod("build_time_mult", "building", b.type)
 				var dp := dt / t * mult
 				b.progress = minf(1.0, b.progress + dp)
 				b.hp = minf(b.max_hp, b.hp + b.max_hp * 0.9 * dp)
@@ -996,6 +1388,8 @@ func _finish_training(b: SimBuilding, unit_id: String) -> void:
 			order_work(u.id, rb.id)
 		else:
 			_move(u, b.rally, u.id % 5, 5)
+			if u.is_military() and u.pos.distance_to(b.rally) > 10.0:
+				u.path = nav.find_path(u.pos, u.target, u.owner)
 
 
 func _finish_research(b: SimBuilding, r: Dictionary) -> void:
@@ -1004,11 +1398,20 @@ func _finish_research(b: SimBuilding, r: Dictionary) -> void:
 		p.advancing = false
 		p.age += 1
 		p.age_reached_s.append(time_s)
+		_refresh_units(p.id)
 		age_advanced.emit(p.id, p.age)
 		borders_changed.emit()
 		return
 	_apply_research(p, DataDB.research(r.id))
+	_refresh_units(p.id)
 	research_finished.emit(p.id, r.id, b.id)
+
+
+## Every unit on the field upgrades instantly and for free (brief 9.1).
+func _refresh_units(pid: int) -> void:
+	for u in units:
+		if u.owner == pid:
+			combat.refresh_unit(u)
 
 
 func _on_completed(b: SimBuilding, emit_done: bool) -> void:
@@ -1026,12 +1429,17 @@ func _on_completed(b: SimBuilding, emit_done: bool) -> void:
 			_send_to_work(u, b)
 	if emit_done:
 		building_completed.emit(b)
-	if b.type == "settlement":
+	if b.type == "settlement" or b.type == "shrine" or b.type == "bastion":
+		_update_push()
 		borders_changed.emit()
 
 
 func _update_income() -> void:
 	var r: Dictionary = DataDB.raw.resources
+	_work_count.clear()
+	for u in units:
+		if u.state == SimUnit.State.WORKING:
+			_work_count[u.task_id] = int(_work_count.get(u.task_id, 0)) + 1
 	for p in players:
 		var raw := {"harvest": 0.0, "lumber": 0.0, "coin": 0.0, "ore": 0.0, "insight": 0.0}
 		var count := {"harvest": 0, "lumber": 0, "coin": 0, "ore": 0, "insight": 0}
@@ -1045,10 +1453,7 @@ func _update_income() -> void:
 				continue
 			if GATHER_TYPES.has(b.type):
 				var res: String = GATHER_TYPES[b.type]
-				var n := 0
-				for u in units:
-					if u.task_id == b.id and u.state == SimUnit.State.WORKING:
-						n += 1
+				var n := int(_work_count.get(b.id, 0))
 				var mult := 1.0 + (bonus if boosted.has("%d:%s" % [b.settlement_id, res]) else 0.0)
 				raw[res] += float(n) * float(r.worker_rate_per_min[res]) * mult
 				count[res] += n

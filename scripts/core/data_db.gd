@@ -87,7 +87,7 @@ func nations() -> Array: return raw.nations.nations
 func nation(id: String) -> Dictionary: return _nations_by_id.get(id, {})
 
 func buildings() -> Array: return raw.buildings.buildings
-func building(id: String) -> Dictionary: return _buildings_by_id.get(id, {})
+func building(id: String) -> Dictionary: return _buildings_by_id.get("wall" if id == "gate" else id, {})
 
 func unit_lines() -> Array: return raw.units.lines
 func unit_line(id: String) -> Dictionary: return _lines_by_id.get(id, {})
