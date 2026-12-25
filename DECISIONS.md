@@ -31,3 +31,17 @@
 - **Workers** are procedural low-poly until M3 brings animated Quaternius characters.
 - **Demolish** asks for confirmation and refunds 50 %; cancelling an unfinished building refunds 100 %. The Capital cannot be demolished.
 - **Opponents** run the scripted EconomyBot until the real AI milestone.
+
+## Milestone 3
+- **Pacing:** fixed now rather than in M9 (owner asked): worker rates harvest 36 / lumber 18 / ore 16 per min, Capital tax 42, Settlement tax 16, cheaper Bronze/Crowns advance. Bronze 6.4 min, Crowns 12.6 min in the scripted run.
+- **Animation tech:** bone-matrix textures (one row per frame, 3 texels per bone) + GPU skinning in a MultiMesh shader, instead of per-vertex VAT: far smaller textures for the same clips and one draw call per model. INSTANCE_CUSTOM carries frame A/B, blend, team and death sink.
+- **Unit models:** Worker/Scholar/Trade cart = Monk; Spear and Light cavalry = Rogue; Line infantry and Heavy cavalry = Warrior; Ranged = Ranger; General = Cleric on a horse. Riders use the run pose with legs bent forward (no riding clip in the pack). Siege is a procedural ram with a team roof. Same models in every age; age look changes in a later art pass.
+- **Team colour** comes from a hue/whiteness mask baked into the atlas alpha; the Warrior's mask is weak (accepted for now).
+- **Capture is basic:** an eligible unit standing on an undefended enemy building flips or destroys it per `capture_*` rules; the Capital hold countdown and flag-swap moment are M4.
+- **Defeat:** a player with no Settlement left is out; last player standing wins. Allied victory comes with diplomacy (M5).
+- **Diplomacy:** everyone is at war with everyone until M5; Early Peace timer only delays AI attacks.
+- **Walls:** a line is split into 3 m segments; the middle segment of a 4+ segment line becomes a Gate (owner passes). Projectiles are not blocked by walls yet (data flag kept).
+- **AI difficulty** is read from `ai.json` (`normal` default); MatchConfig has no difficulty choice until the setup screen (M6).
+- **Shots/arrows** are visual only: damage is applied at fire time in the sim (deterministic), the projectile just flies to the target.
+- **Asset sources:** the two Quaternius zips were downloaded by hand (fetch URLs 404); they stay out of git in `assets/thirdparty/_src/` (with `.gdignore`), only baked outputs are committed (4.5 MB).
+

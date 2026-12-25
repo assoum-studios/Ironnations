@@ -1,7 +1,29 @@
 # Iron Nations — Progress
 
-## Status: Milestone 2 (Economy core) — COMPLETE (24 Dec 2026). Next: milestone 3.
-Branch: `claude/wonderful-pascal-123kdo` (based on `claude/lucid-mccarthy-h7jtyf`). Still no CI run or APK build: owner must say "start".
+## Status: Milestone 3 (Units and combat) — COMPLETE (25 Dec 2026). Next: milestone 4.
+Branch: `claude/pensive-archimedes-lxknqo` (based on `claude/wonderful-pascal-123kdo`). Still no CI run or APK build: owner must say "start".
+
+## Done in milestone 3
+- **Economy pacing fix:** scripted run now reaches Bronze at 6.4 min and Crowns at 12.6 min (brief ~6 / ~13). New rates/caps in `data/resources.json`, age costs in `data/ages.json`.
+- **Combat sim** (`scripts/sim/combat.gd`, `nav_grid.gd`): 6 unit lines Dawn–Crowns with free automatic age upgrades, counters (`bonus_vs`), damage vs buildings, siege, 3 stances, attack-move, auto-formation group moves, A* on a 2 m nav grid + stuck-move recovery, 8 m spatial hash, arrows from Settlements/Lookouts/Bastions, walls block movement and gates let the owner through, Shrine healing, attrition on enemy land, worker flee + garrison in Settlements, the General (one per player, aura), nation unique units (Legionary, Hoplite, Immortal, Camel Rider; Janissary/Fire Lancer data for Powder), basic capture and defeat (no Settlement left).
+- **Opponent** `ArmyBot` (`scripts/sim/army_bot.gd`, extends EconomyBot): builds Garrison/Paddock/Engine Works/Lookouts/Shrine, trains a mixed army sized by difficulty, defends its land, attacks the nearest enemy Settlement, retreats when beaten.
+- **Animated characters:** Quaternius RPG characters + horse (CC0) baked by `tools/units/bake_units.gd` into bone-matrix animation textures and skinned on the GPU in one MultiMesh per model (`assets/shaders/unit_vat.gdshader`, `scripts/view/unit_view.gd`, `unit_models.gd`). Team colour from a mask in the atlas alpha (`tools/units/make_unit_textures.py`). Clips: idle, walk/run, attack, shoot, work, build, death, ride. Cavalry and the General ride horses. LOD mesh when zoomed out. Corpses sink, arrows/stones fly, health bars, selection rings. Preview: `tools/unit_gallery.tscn`.
+- **Buildings:** models for Garrison, Paddock, Engine Works, Lookout, Bastion, Shrine, wall segments (palisade → stone) and gates, turned along their line.
+- **HUD/controls:** Military build tab, wall placement (tap start, tap end), train cards for soldiers and the General (age names and unique names), queue icons, Release button for garrisoned workers, army panel (counts, total HP, strong/weak vs) with Attack (attack-move), Move, Stop and stance cards. Tap enemy = attack, box select prefers soldiers, double tap = same kind on screen. New icons in `tools/make_icons.py`.
+- **Tests:** `tests/test_combat.gd` (each counter, siege vs buildings, stances, age upgrade, General, flee/garrison, arrows, attrition/healing, walls/gates, capture/defeat, 500-unit stress ≈ 17–21 ms/tick) and `tests/test_match.gd` (ArmyBot hard vs normal: first fight 15.2 min, 113/67 deaths, winner at 34.0 min). `tools/check.sh`: 53 tests / 1583 checks, headless scenes clean — PASSED.
+- Debug flags: `--battle` (two armies in front of your Capital, military buildings and a wall), `--select=army`, `--buildmil`.
+
+## Not yet verified (needs owner's "start")
+- No APK, no phone test: touch feel, GPU skinning on Mali/Adreno and frame rate with 300+ animated units are unmeasured (desktop llvmpipe only).
+- Warrior (Man-at-Arms, Knight) team colour is faint: its texture has little cloth to tint.
+
+## Next: milestone 4 — brief section 22 "Expansion and conquest"
+- New Settlement placement rules; full capture (eligible units, capture ring, flag-swap moment); building transfer/destroy rules on capture (data in `buildings.json` capture_*).
+- Capital hold countdown and nation defeat, elimination leftovers, allied victory (M3 ends a player when no Settlement is left).
+- Bazaar exchange market polish and trade carts (Capital-only routes, limits, auto-route; `trade_cart` uses the monk model already).
+- Scholar Hall and Insight full role; Bronze and Crowns Monuments with uniqueness rules.
+- Tests: capture and Capital scenarios, Monument race, market behaviour.
+- Local Godot: download `Godot_v4.8-stable_linux.x86_64.zip` from GitHub releases into the scratchpad. Re-baking units needs the two Quaternius zips unpacked into `assets/thirdparty/_src/{rpg,farm}` (gitignored; remove `.gdignore` there while baking).
 
 ## Done in milestone 2
 - Deterministic economy simulation at 10 Hz, pure data (`scripts/sim/`): GameState (buildings, workers, borders, placement, construction, auto-repair, demolish/cancel refunds, gathering with worker slots and per-age rate caps, population + Settlement limits, researches, age advance cost + 60 s), PlayerState, Market (Bazaar prices), EconomyBot (scripted economy player used by tests and by the AI-free opponents for now).
@@ -13,14 +35,10 @@ Branch: `claude/wonderful-pascal-123kdo` (based on `claude/lucid-mccarthy-h7jtyf
 - Tests: `tests/test_economy.gd` (rules + scripted run reaching Crowns). `tools/check.sh`: 40 tests / 1546 checks, headless scenes clean — PASSED.
 - Debug flags for world scene: `--autoplay` (bot plays you), `--warp=<s>` (pre-simulate), `--select=<type>|workers`, `--buildmenu`, `--market` (screenshots via `tools/shoot.sh`, set `GODOT`).
 
-## Not yet verified (needs owner's "start")
+### M2 notes
 - Android workflow never run; no APK on a phone yet. Touch feel only tested with mouse/screenshots, not on a real device.
 - Performance on a phone (MultiMesh workers, merged buildings, border lines) not measured.
 - Pacing is slower than the brief target: scripted run Bronze 11.5 min, Crowns 18.9 min, all 9 researches 33.7 min (target ~6/13). Balance pass planned in M9.
-
-## Next: milestone 3 — see brief section 22
-- Replace procedural workers with Quaternius animated characters (fetch with `tools/fetch_assets.py`; full village pack is gitignored, kit subset via `tools/make_kit.py`).
-- Godot for local tests: download `Godot_v4.8-stable_linux.x86_64.zip` from GitHub releases into the scratchpad.
 
 ## Milestone 1 (Foundation) — summary
 - Godot 4.8 stable project (Mobile renderer, landscape, 2400×1080 base), autoloads DataDB / Settings / GameLog.

@@ -521,6 +521,8 @@ func _army_sig(units: Array[int]) -> String:
 ## Display name of a trainable unit at the player's age.
 func unit_title(unit_id: String) -> String:
 	var line := DataDB.unit_line(unit_id)
+	if not line.is_empty() and state.combat != null and line.names[mini(state.player(pid).age, line.names.size() - 1)] != null:
+		return String(state.combat.unit_stats(pid, unit_id).name)
 	if not line.is_empty():
 		var a := state.player(pid).age
 		for i in range(mini(a, line.names.size() - 1), -1, -1):
