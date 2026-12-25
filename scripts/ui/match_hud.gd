@@ -102,13 +102,35 @@ func setup(controller: Node, s: GameState, local_pid: int) -> void:
 			toast("Research complete: %s" % DataDB.research(rid).get("name", rid), IronTheme.GOLD))
 	state.building_completed.connect(func(b: SimBuilding) -> void:
 		if b.owner == pid:
-			toast("%s complete" % DataDB.building(b.type).name, Color("#b8f0a0")))
+			toast("%s complete" % _bname(b), Color("#b8f0a0")))
+	state.building_captured.connect(func(b: SimBuilding, old: int) -> void:
+		if b.type != "settlement":
+			return
+		if b.owner == pid:
+			toast("You captured %s!" % b.name, IronTheme.GOLD)
+		elif old == pid:
+			toast("%s was captured by %s!" % [b.name, _nation_name(b.owner)], Color("#ff9c84")))
+	state.player_defeated.connect(func(p: int) -> void:
+		if p != pid:
+			toast("%s has been defeated" % _nation_name(p), state.player(p).color.lightened(0.3)))
+	state.match_over.connect(_on_match_over)
+	_build_hold_label()
 
 
 # --- Helpers -------------------------------------------------------------------
 
 static func icon(icon_name: String) -> Texture2D:
 	return ForgeStyle.icon(icon_name)
+
+
+func _nation_name(p: int) -> String:
+	return String(DataDB.nation(state.player(p).nation).get("name", state.player(p).nation))
+
+
+func _bname(b: SimBuilding) -> String:
+	if b.type == "monument" and b.variant != "":
+		return String(DataDB.monument(b.variant).get("name", "Monument"))
+	return String(DataDB.building(b.type).name)
 
 
 func _label(text: String, size: int, color: Color = IronTheme.PARCHMENT, title := false) -> Label:
@@ -697,6 +719,10 @@ static func _join(parts: Array) -> String:
 func _afford_sig(b: SimBuilding) -> String:
 	# which cards are affordable, so they re-colour as stock changes
 	var s := ""
+	if _mode == "build_mon":
+		for m: Dictionary in DataDB.monuments():
+			s += state.expansion.monument_state(pid, String(m.id)).left(1) + ("1" if state.expansion.monument_error(pid, String(m.id)) == "" else "0")
+		return s
 	if b == null or _mode.begins_with("build"):
 		for t: String in (MILITARY_ORDER if _mode == "build_mil" else BUILD_ORDER):
 			s += "1" if _build_lock(t) == "" else "0"
@@ -707,6 +733,8 @@ func _afford_sig(b: SimBuilding) -> String:
 	else:
 		for u: String in DataDB.building(b.type).get("trains", []):
 			s += "1" if state.train_error(b.id, u) == "" else "0"
+		if b.type == "bazaar":
+			s += "%d/%d%s" % [state.expansion.cart_count(pid), state.expansion.cart_limit(pid), state.train_error(b.id, "trade_cart")]
 	return s
 
 
@@ -801,13 +829,19 @@ func _update_selection_text(units: Array[int], b: SimBuilding) -> void:
 		var d := DataDB.building(b.type)
 		var owner := state.player(b.owner)
 		var bname := "Gate" if b.type == "gate" else ("Wall" if b.type == "wall" else String(d.name))
+		if b.type == "monument":
+			bname = _bname(b)
 		_sel_name.text = (b.name if b.type == "settlement" else bname) + (" (Capital)" if b.is_capital else "")
 		_hp_bar.max_value = b.max_hp
 		_hp_bar.value = b.hp
 		_portrait.texture = thumb(b.type)
 		var lines: PackedStringArray = []
+		if b.type == "settlement" and state.combat.capture_progress(b.id) > 0.0:
+			lines.append("Being captured: %d%%" % int(state.combat.capture_progress(b.id) * 100.0))
 		if b.owner != pid:
 			lines.append("Rival: %s" % String(DataDB.nation(owner.nation).get("name", owner.nation)))
+			if b.type == "monument":
+				lines.append(String(DataDB.monument(b.variant).get("bonus_text", "")))
 		elif not b.complete:
 			var builders := 0
 			for u in state.units_of(pid, "worker"):
@@ -828,8 +862,15 @@ func _update_selection_text(units: Array[int], b: SimBuilding) -> void:
 					lines.append("Taxes +%d Coin/min" % int(DataDB.raw.resources.capital_tax_coin_per_min if b.is_capital else DataDB.raw.resources.settlement_tax_coin_per_min))
 				"scholar_hall":
 					lines.append("Scholars %d/%d · +%d Insight/min" % [b.scholars, int(d.get("scholar_slots", 4)), int(b.scholars * float(DataDB.raw.resources.scholar_rate_per_min))])
+					lines.append("Insight pays for research at the Archive")
 				"bazaar":
 					lines.append("Trade goods for Coin and back")
+					lines.append("Trade carts %d/%d · +%d Coin/min" % [state.expansion.cart_count(pid), state.expansion.cart_limit(pid), int(round(state.expansion.trade_income(pid)))])
+					if state.expansion.cart_limit(pid) == 0:
+						lines.append("Carts need a Settlement away from your Capital")
+				"monument":
+					lines.append(String(DataDB.monument(b.variant).get("bonus_text", "")))
+					lines.append("Unique: no one else can build it")
 				"garrison", "paddock", "engine_works":
 					lines.append("Trains %s" % ", ".join(PackedStringArray(Array(d.get("trains", [])).map(func(x: String) -> String: return unit_title(x)))))
 				"lookout", "bastion":
@@ -864,12 +905,24 @@ func _update_selection_text(units: Array[int], b: SimBuilding) -> void:
 				SimUnit.State.BUILDING: building += 1
 				SimUnit.State.WORKING: working += 1
 		var mil: Array[SimUnit] = []
+		var civ: Array[SimUnit] = []
 		for id in units:
 			var mu := state.get_unit(id)
 			if mu != null and mu.type != "worker":
-				mil.append(mu)
+				(civ if mu.type == "trade_cart" or mu.type == "scholar" else mil).append(mu)
 		if not mil.is_empty():
 			_army_text(units, mil)
+			return
+		if not civ.is_empty() and civ.size() == units.size():
+			_army_row.visible = false
+			_sel_info.visible = true
+			var u0: SimUnit = civ[0]
+			_sel_name.text = unit_title(u0.type) + ("" if civ.size() == 1 else " ×%d" % civ.size())
+			_portrait.texture = unit_thumb(u0.type)
+			_sel_info.text = state.expansion.cart_route_text(u0) if u0.type == "trade_cart" else "Works in a Scholar Hall: +Insight"
+			_hp_bar.max_value = u0.max_hp
+			_hp_bar.value = u0.hp
+			_hp_bar.visible = true
 			return
 		_army_row.visible = false
 		_sel_info.visible = true
@@ -970,6 +1023,27 @@ func _worker_cards(units: Array[int]) -> void:
 		_portrait_frame.visible = false
 		_sel_info.get_parent().visible = false
 		return
+	if _mode == "build_mon":
+		var ex := state.expansion
+		for m: Dictionary in DataDB.monuments():
+			var mid := String(m.id)
+			if int(m.age) > state.player(pid).age + 1:
+				continue
+			var st := ex.monument_state(pid, mid)
+			var err := ex.monument_error(pid, mid)
+			var sub := String(m.bonus_text) + "\n"
+			match st:
+				"taken": sub += "Built by %s" % ("you" if ex.monument_owner(mid) == pid else _nation_name(ex.monument_owner(mid))) if ex.monument_owner(mid) >= 0 else "Already built"
+				"building": sub += "Building…"
+				"locked": sub += "Needs %s" % String(DataDB.age(int(m.age)).short)
+				_: sub += cost_text(ex.monument_cost(pid, mid))
+			_cards.add_child(_card(String(m.name), thumb("monument"), sub, err == "", _on_monument_card.bind(mid)))
+		_cards.add_child(_card("Back", icon("cancel"), "", true, func() -> void:
+			_mode = "build"
+			_update_selection(true)))
+		_portrait_frame.visible = false
+		_sel_info.get_parent().visible = false
+		return
 	if _mode == "build":
 		for t: String in BUILD_ORDER:
 			var lock := _build_lock(t)
@@ -978,6 +1052,10 @@ func _worker_cards(units: Array[int]) -> void:
 		_cards.add_child(_card("Military", icon("attack"), "", true, func() -> void:
 			_mode = "build_mil"
 			_update_selection(true), true))
+		if state.player(pid).age >= 1:
+			_cards.add_child(_card("Monuments", thumb("monument"), "Unique wonders", true, func() -> void:
+				_mode = "build_mon"
+				_update_selection(true), true))
 		_cards.add_child(_card("Back", icon("cancel"), "", true, func() -> void:
 			_mode = ""
 			_update_selection(true)))
@@ -1022,6 +1100,16 @@ func _on_build_card(t: String) -> void:
 		toast("Tap where the wall starts, then where it ends")
 		return
 	ctl.begin_placement(t)
+
+
+func _on_monument_card(mid: String) -> void:
+	var err := state.expansion.monument_error(pid, mid)
+	if err != "":
+		toast(err, Color("#ff9c84"))
+		return
+	_mode = ""
+	ctl.begin_placement("monument", mid)
+	toast("Place the %s: one Monument per Settlement" % DataDB.monument(mid).name)
 
 
 func _lock_long(t: String) -> String:
@@ -1078,6 +1166,7 @@ func _building_cards(b: SimBuilding) -> void:
 				_cards.add_child(_card("Stop", icon("cancel"), "Refund", true, func() -> void: state.cancel_research(b.id)))
 		"bazaar":
 			_cards.add_child(_card("Trade", icon("market"), "Buy & sell", true, open_market, true))
+			_train_card(b, "trade_cart", unit_thumb("trade_cart"))
 		"field", "sawpit", "mineshaft":
 			_cards.add_child(_card("Add Worker", unit_thumb("worker"), "%d/%d" % [b.workers.size(), b.slots], state.free_slots(b) > 0, func() -> void: ctl.add_worker_to(b.id)))
 	if not b.is_capital:
@@ -1173,6 +1262,10 @@ func _refresh_market() -> void:
 		c.queue_free()
 	var lot := state.market.lot()
 	var p := state.player(pid)
+	var ex := state.expansion
+	var carts := _label("Coin %d · Trade carts %d/%d bring +%d Coin/min" % [int(p.stock.get("coin", 0.0)), ex.cart_count(pid), ex.cart_limit(pid), int(round(ex.trade_income(pid)))], 28, IronTheme.GOLD)
+	carts.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_market_rows.add_child(carts)
 	for good: String in Market.GOODS:
 		var unlocked := int(DataDB.resource(good).unlock_age) <= p.age
 		var row := HBoxContainer.new()
@@ -1183,8 +1276,12 @@ func _refresh_market() -> void:
 		ic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		ic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 		row.add_child(ic)
-		var nl := _label("%s ×%d" % [DataDB.resource(good).name, lot], 34)
-		nl.custom_minimum_size = Vector2(260, 0)
+		var m := float(state.market.mult.get(good, 1.0))
+		var trend := "  ▲" if m > 1.03 else ("  ▼" if m < 0.97 else "")
+		var nl := _label("%s ×%d%s\nYou have %d" % [DataDB.resource(good).name, lot, trend, int(p.stock.get(good, 0.0))] if unlocked else "%s\nNeeds %s" % [DataDB.resource(good).name, String(DataDB.age(int(DataDB.resource(good).unlock_age)).short)], 28)
+		nl.custom_minimum_size = Vector2(300, 0)
+		if trend != "":
+			nl.add_theme_color_override("font_color", Color("#ffb08a") if m > 1.0 else Color("#b8f0a0"))
 		row.add_child(nl)
 		var sell := UIUtil.button("Sell  +%d C" % state.market.price(good, false, state.spread_mult(pid)), false, 300)
 		sell.custom_minimum_size.y = 84
@@ -1293,6 +1390,74 @@ func hide_placement() -> void:
 
 
 # --- Toasts & banner -----------------------------------------------------------------
+
+var _hold_label: Label
+var _end_box: PanelContainer
+
+
+func _build_hold_label() -> void:
+	_hold_label = _label("", 34, Color.WHITE)
+	_hold_label.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	_hold_label.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	_hold_label.offset_top = 120
+	_hold_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_hold_label.add_theme_constant_override("outline_size", 10)
+	_hold_label.visible = false
+	add_child(_hold_label)
+
+
+func _update_hold_label() -> void:
+	var h := state.expansion.hold_for(pid)
+	_hold_label.visible = not h.is_empty()
+	if h.is_empty():
+		return
+	var t := int(ceil(float(h.t_left)))
+	var clock := "%d:%02d" % [t / 60, t % 60]
+	if int(h.victim) == pid:
+		_hold_label.text = "Your Capital has fallen! Retake %s within %s" % [h.name, clock]
+		_hold_label.add_theme_color_override("font_color", Color("#ff8a70"))
+	else:
+		_hold_label.text = "Hold %s for %s and %s falls" % [h.name, clock, _nation_name(int(h.victim))]
+		_hold_label.add_theme_color_override("font_color", IronTheme.GOLD)
+
+
+func _on_match_over(winner: int) -> void:
+	if _end_box != null or state.sandbox:
+		return
+	var won := winner == pid or state.winners.has(pid)
+	_end_box = PanelContainer.new()
+	_end_box.add_theme_stylebox_override("panel", _panel_box())
+	var v := VBoxContainer.new()
+	v.alignment = BoxContainer.ALIGNMENT_CENTER
+	v.add_theme_constant_override("separation", 22)
+	_end_box.add_child(v)
+	var title := _label("VICTORY" if won else "DEFEAT", 96, IronTheme.GOLD if won else Color("#ff8a70"), true)
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	v.add_child(title)
+	var mins := int(state.time_s / 60.0)
+	var sub := _label(("Every rival nation has fallen." if won else "Your nation has fallen.") + "\nMatch time %d min" % mins, 34)
+	sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	v.add_child(sub)
+	var row := HBoxContainer.new()
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	row.add_theme_constant_override("separation", 30)
+	v.add_child(row)
+	var keep := Button.new()
+	keep.text = "Keep watching"
+	keep.custom_minimum_size = Vector2(300, 90)
+	keep.pressed.connect(func() -> void: _end_box.visible = false)
+	row.add_child(keep)
+	var menu := Button.new()
+	menu.text = "Main menu"
+	menu.custom_minimum_size = Vector2(300, 90)
+	menu.pressed.connect(func() -> void: get_tree().change_scene_to_file("res://scenes/menu/main_menu.tscn"))
+	row.add_child(menu)
+	add_child(_end_box)
+	_end_box.set_anchors_preset(Control.PRESET_CENTER)
+	_end_box.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	_end_box.grow_vertical = Control.GROW_DIRECTION_BOTH
+	_end_box.custom_minimum_size = Vector2(820, 420)
+
 
 func _build_toast_and_banner() -> void:
 	_toast = _label("", 36, Color.WHITE)
@@ -1406,6 +1571,7 @@ func _process(dt: float) -> void:
 	_close_btn.position = _panel.position + Vector2(_panel.size.x - 40, -34)
 	_close_btn.size = Vector2(72, 72)
 	_watch_attacks(dt)
+	_update_hold_label()
 	if _market.visible and _refresh_t <= 0.0:
 		_refresh_t = 0.5
 		_refresh_market()

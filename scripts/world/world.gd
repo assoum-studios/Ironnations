@@ -25,6 +25,7 @@ var _sel_building := -1
 var _armed := ""                  # "", "move", "rally", "attack", "wall_a", "wall_b"
 var _wall_start := Vector2.INF
 var _placing := ""
+var _place_variant := ""   # Monument id while placing a Monument
 var _place_pos := Vector2.ZERO
 var _drag_ghost := false
 var _box: Panel
@@ -348,8 +349,9 @@ func add_worker_to(bid: int) -> void:
 		hud.toast("No worker available", Color("#ff9c84"))
 
 
-func begin_placement(type: String) -> void:
+func begin_placement(type: String, variant := "") -> void:
 	_placing = type
+	_place_variant = variant
 	var spot := EconomyBot.new(state, pid).find_spot(type)
 	if spot == Vector2.INF:
 		spot = ground_at_screen(get_viewport().get_visible_rect().size * 0.5)
@@ -361,6 +363,7 @@ func begin_placement(type: String) -> void:
 
 func cancel_placement() -> void:
 	_placing = ""
+	_place_variant = ""
 	view.hide_ghost()
 	hud.hide_placement()
 
@@ -376,7 +379,7 @@ func confirm_placement() -> void:
 		near.sort_custom(func(a: SimUnit, b: SimUnit) -> bool: return a.pos.distance_squared_to(_place_pos) < b.pos.distance_squared_to(_place_pos))
 		for i in mini(2, near.size()):
 			builders.append(near[i].id)
-	var r := state.place_building(pid, _placing, _place_pos, builders)
+	var r := state.place_monument(pid, _place_variant, _place_pos, builders) if _place_variant != "" else state.place_building(pid, _placing, _place_pos, builders)
 	if not r.ok:
 		hud.toast(r.reason, Color("#ff9c84"))
 		return
@@ -624,7 +627,9 @@ func _process(delta: float) -> void:
 	if _sel_building >= 0 and state.get_building(_sel_building) == null:
 		clear_selection()
 	if _placing != "":
-		var err := state.placement_error(pid, _placing, _place_pos)
+		var err := state.placement_error(pid, _placing, _place_pos, _place_variant == "")
+		if err == "" and _place_variant != "":
+			err = state.expansion.monument_error(pid, _place_variant)
 		view.show_ghost(_placing, _place_pos, err == "")
 		hud.show_placement(_screen_of(_place_pos), err == "", err, _placing)
 	if _fps_label.visible:

@@ -28,6 +28,7 @@ var _ghost_mat_ok: StandardMaterial3D
 var _ghost_mat_bad: StandardMaterial3D
 var _rally_flag: Node3D
 var _time := 0.0
+var _carts: Dictionary = {}     # trade cart unit id -> MeshInstance3D of the cart it pulls
 
 
 func setup(s: GameState, pid: int) -> void:
@@ -52,7 +53,13 @@ func setup(s: GameState, pid: int) -> void:
 	state.building_completed.connect(func(b: SimBuilding) -> void: _refresh_building(b, true))
 	state.borders_changed.connect(func() -> void: _border_dirty = true)
 	state.age_advanced.connect(_on_age_advanced)
-	state.unit_removed.connect(func(u: SimUnit) -> void: _udisp.erase(u.id); selected_units.erase(u.id))
+	state.unit_removed.connect(func(u: SimUnit) -> void:
+		_udisp.erase(u.id)
+		selected_units.erase(u.id)
+		if _carts.has(u.id):
+			(_carts[u.id] as Node).queue_free()
+			_carts.erase(u.id))
+	state.building_captured.connect(_on_building_captured)
 
 
 func _make_mm(mesh: Mesh) -> MultiMeshInstance3D:
@@ -143,6 +150,7 @@ func _refresh_building(b: SimBuilding, completed_now: bool) -> void:
 	(v.model as MeshInstance3D).set_instance_shader_parameter("age_style", m.get("age_style", 2.0))
 	v.height = m.height
 	v.age = p.age
+	v.owner = b.owner
 	for e: Node in v.extras:
 		e.queue_free()
 	var extras: Array[Node] = []
@@ -170,6 +178,18 @@ func _on_building_removed(b: SimBuilding, _reason: String) -> void:
 	if selected_building == b.id:
 		selected_building = -1
 	if b.type == "settlement":
+		_border_dirty = true
+
+
+## Flag swap: the captured building takes the new owner's colours with a burst.
+func _on_building_captured(b: SimBuilding, _old: int) -> void:
+	var v: Dictionary = _bviews.get(b.id, {})
+	if v.is_empty():
+		return
+	_refresh_building(b, false)
+	if b.type == "settlement":
+		_pop(v.root)
+		fx.burst((v.root as Node3D).position, 40, b.footprint * 0.5)
 		_border_dirty = true
 
 
@@ -265,7 +285,7 @@ func _update_buildings() -> void:
 		if v.is_empty():
 			continue
 		var p := state.player(b.owner)
-		if int(v.age) != p.age:
+		if int(v.age) != p.age or int(v.get("owner", b.owner)) != b.owner:
 			_refresh_building(b, false)
 		var model: MeshInstance3D = v.model
 		var scaffold: MeshInstance3D = v.scaffold
@@ -288,7 +308,11 @@ func _update_buildings() -> void:
 			if glow != null:
 				glow.scale = Vector3.ONE * (0.9 + 0.12 * sin(_time * 7.0 + b.id))
 		label.position.y = hgt + 1.6
-		if b.type == "settlement" and b.complete:
+		var cap_t := state.combat.capture_progress(b.id) if b.type == "settlement" else 0.0
+		if cap_t > 0.0:
+			label.text = "⚑ %s %d%%" % [b.name, int(cap_t * 100.0)]
+			label.modulate = Color(1, 0.45, 0.35).lerp(Color(1, 0.9, 0.6), 0.5 + 0.5 * sin(_time * 8.0))
+		elif b.type == "settlement" and b.complete:
 			label.text = ("♛ " if b.is_capital else "") + b.name
 			label.modulate = Color(1, 0.96, 0.85) if b.owner == local_pid else p.color.lightened(0.35)
 		elif not b.complete:
@@ -313,11 +337,33 @@ func _update_units(dt: float) -> void:
 		var v: Dictionary = _bviews.get(sb.id, {})
 		var y: float = (v.root as Node3D).position.y if not v.is_empty() else state.map.height_at(sb.pos)
 		units_view.building_ring(Vector3(sb.pos.x, y + 0.14, sb.pos.y), sb.footprint * 0.72, state.player(sb.owner).color)
+	_update_carts()
 	# rally flag of the selected building
 	_rally_flag.visible = sb != null and sb.owner == local_pid and sb.rally != Vector2.INF
 	if _rally_flag.visible:
 		_rally_flag.position = Vector3(sb.rally.x, state.map.height_at(sb.rally), sb.rally.y)
 		_rally_flag.rotation.y = sin(_time * 2.0) * 0.08
+
+
+## Trade carts: the unit model walks in front, pulling a cart prop.
+func _update_carts() -> void:
+	for u in state.units:
+		if u.type != "trade_cart":
+			continue
+		var d: Dictionary = _udisp.get(u.id, {})
+		if d.is_empty():
+			continue
+		var mi: MeshInstance3D = _carts.get(u.id)
+		if mi == null:
+			mi = MeshInstance3D.new()
+			mi.mesh = LookKit.model("cart")
+			add_child(mi)
+			mi.set_instance_shader_parameter("team_color", state.player(u.owner).color)
+			_carts[u.id] = mi
+		var yaw := float(d.yaw)
+		var p: Vector2 = d.pos - Vector2(sin(yaw), cos(yaw)) * 2.1
+		mi.position = Vector3(p.x, state.map.height_at(p), p.y)
+		mi.rotation.y = yaw
 
 
 func _fill(mm: MultiMesh, xfs: Array) -> void:
