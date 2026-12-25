@@ -18,7 +18,7 @@
       "new_resources": ["ore"],
       "target_arrival_min": 6,
       "research_time_s": 38,
-      "advance_cost": {"harvest": 250, "lumber": 200, "coin": 90},
+      "advance_cost": {"harvest": 200, "lumber": 160, "coin": 80},
       "loading_background": "res://assets/art/backgrounds/bg_loading_bronze.png",
       "general_portrait": "res://assets/art/portraits/portrait_general_bronze.png",
       "army_portrait": "res://assets/art/portraits/portrait_army_bronze.png"
@@ -29,7 +29,7 @@
       "new_resources": ["insight"],
       "target_arrival_min": 13,
       "research_time_s": 45,
-      "advance_cost": {"harvest": 450, "lumber": 350, "coin": 200, "ore": 180},
+      "advance_cost": {"harvest": 380, "lumber": 300, "coin": 170, "ore": 150},
       "loading_background": "res://assets/art/backgrounds/bg_loading_crowns.png",
       "general_portrait": "res://assets/art/portraits/portrait_general_crowns.png",
       "army_portrait": "res://assets/art/portraits/portrait_army_crowns.png"

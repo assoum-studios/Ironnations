@@ -92,10 +92,10 @@ func test_gathering_caps() -> void:
 		gs.tick()
 	check(gs.get_building(f.id).complete, "field done")
 	gs._update_income()
-	near(float(p.income.harvest), 24.0, 0.01, "1 farmer = 24 Harvest/min")
-	near(float(p.income.coin), 18.0, 0.01, "Capital tax")
+	near(float(p.income.harvest), 36.0, 0.01, "1 farmer = 36 Harvest/min")
+	near(float(p.income.coin), 42.0, 0.01, "Capital tax")
 	# Saturate lumber: caps stop extra workers from adding income.
-	near(gs.cap(0, "lumber"), 120.0, 0.01, "Dawn lumber cap")
+	near(gs.cap(0, "lumber"), 150.0, 0.01, "Dawn lumber cap")
 	p.raw_income.lumber = 0.0
 	var sp := _spot(gs, 0, "sawpit")
 	var s := gs.place_building(0, "sawpit", sp, [ws[1].id, ws[2].id, ws[3].id])
@@ -107,13 +107,13 @@ func test_gathering_caps() -> void:
 	# Fake a big crew to check the cap clamp.
 	p.raw_income.lumber = 999.0
 	gs._update_income()
-	check(float(p.income.lumber) <= 120.0 + 0.01, "income clamped to cap")
+	check(float(p.income.lumber) <= 150.0 + 0.01, "income clamped to cap")
 	# Timber Yard: rate bonus and small cap raise.
 	var ty := gs.place_building(0, "timber_yard", _spot(gs, 0, "timber_yard"), [ws[4].id, ws[5].id])
 	check(ty.ok, "timber yard placed: %s" % ty.reason)
 	for i in 800:
 		gs.tick()
-	near(gs.cap(0, "lumber"), 120.0 * 1.05, 0.01, "cap raise +5%")
+	near(gs.cap(0, "lumber"), 150.0 * 1.05, 0.01, "cap raise +5%")
 
 
 func test_research_and_advance() -> void:
@@ -143,7 +143,7 @@ func test_research_and_advance() -> void:
 	gs.start_research(a.id, "stone_tools")
 	for i in 310:
 		gs.tick()
-	near(gs.cap(0, "harvest"), 120.0 * 1.3, 0.01, "Stone Tools +30%")
+	near(gs.cap(0, "harvest"), 150.0 * 1.3, 0.01, "Stone Tools +30%")
 	gs.start_research(a.id, "hunting_spears")
 	for i in 310:
 		gs.tick()
@@ -261,8 +261,8 @@ func test_scripted_run_reaches_crowns() -> void:
 	var crowns := p.age_reached_s[2] / 60.0 if p.age_reached_s.size() > 2 else -1.0
 	print("    scripted run: Bronze at %.1f min, Crowns at %.1f min, %d workers, %d buildings" % [bronze, crowns, gs.units_of(0, "worker").size(), gs.buildings_of(0).size()])
 	eq(p.age, 2, "reached Crowns within %d min" % int(minutes_limit))
-	check(bronze > 3.0 and bronze < 12.0, "Bronze pacing (target 6 min, tuned in M9) (%.1f)" % bronze)
-	check(crowns > 8.0 and crowns < 22.0, "Crowns pacing (target 13 min, tuned in M9) (%.1f)" % crowns)
+	check(bronze > 4.5 and bronze < 7.5, "Bronze pacing (brief target ~6 min) (%.1f)" % bronze)
+	check(crowns > 10.5 and crowns < 15.0, "Crowns pacing (brief target ~13 min) (%.1f)" % crowns)
 	# Crowns researches need Insight: a Scholar Hall must work.
 	var steps := 0
 	while gs.time_s < 40.0 * 60.0 and p.researches_done.size() < 9:

@@ -36,7 +36,7 @@ func think() -> void:
 
 func _research_and_advance(p: PlayerState) -> void:
 	# Grow the economy first: research once the workforce is half built.
-	if gs.units_of(pid, "worker").size() < 10 + 6 * p.age and not gs.idle_workers(pid).is_empty():
+	if gs.units_of(pid, "worker").size() < 7 + 5 * p.age and not gs.idle_workers(pid).is_empty():
 		return
 	for b in gs.buildings_of(pid, "archive"):
 		if not b.complete or b.busy_research():
@@ -99,7 +99,7 @@ func _train_workers(p: PlayerState) -> void:
 	for s in gs.settlements_of(pid):
 		if not s.complete or s.queue.size() >= 2:
 			continue
-		if workers + s.queue.size() >= mini(target_workers, 18 + 8 * p.age):
+		if workers + s.queue.size() >= mini(target_workers, 14 + 12 * p.age):
 			continue
 		gs.train(s.id, "worker")
 	for h in gs.buildings_of(pid, "scholar_hall"):
@@ -134,7 +134,7 @@ func _use_idle_workers(p: PlayerState) -> void:
 			if next == "archive":
 				return  # save up for the Archive
 			continue
-		if gs.age_researches_done(pid) and not _keeps_goal(next):
+		if next != "bazaar" and gs.units_of(pid, "worker").size() >= 10 + 6 * p.age and not _keeps_goal(next):
 			continue
 		var spot := find_spot(next)
 		if spot != Vector2.INF:
@@ -184,9 +184,9 @@ func _wanted_buildings(p: PlayerState) -> Array[String]:
 		out.append("archive")
 	if _slots("lumber") < 3:
 		out.append("sawpit")
-	if _count("field") < 2:
+	if _count("field") < 3:
 		out.append("field")
-	if _count("bazaar") == 0 and _count("field") >= 4:
+	if _count("bazaar") == 0 and _count("field") >= 3:
 		out.append("bazaar")
 	# Then the gathering building whose resource is furthest below its cap.
 	var gather := {"harvest": "field", "lumber": "sawpit", "ore": "mineshaft"}
