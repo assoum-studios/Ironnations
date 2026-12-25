@@ -267,7 +267,9 @@ func _tick_fighter(u: SimUnit, dt: float) -> void:
 		tu = null
 	if tb != null and not hostile(u.owner, tb.owner):
 		tb = null
+	var lost := false
 	if tu == null and tb == null:
+		lost = u.target_uid >= 0 or u.target_bid >= 0
 		u.target_uid = -1
 		u.target_bid = -1
 		if u.ordered_target:
@@ -276,11 +278,15 @@ func _tick_fighter(u: SimUnit, dt: float) -> void:
 	# Look for something to fight (staggered, a few times per second).
 	var busy_with_order := u.state == SimUnit.State.MOVING and not u.attack_move
 	var t := float(_retarget_t.get(u.id, float(u.id % 5) * 0.1)) - dt
+	if lost:
+		t = 0.0   # the target just died: look for the next one at once, a bit further out
 	if t <= 0.0:
 		t = RETARGET_S
 		if not u.ordered_target and not busy_with_order and u.is_military() and u.state not in [SimUnit.State.BUILDING, SimUnit.State.WORKING]:
 			var sight: float = SIGHT.get(u.stance, 12.0)
 			sight = maxf(sight, u.attack_range + 1.0)
+			if lost and u.stance != "hold":
+				sight += 6.0
 			if u.stance == "hold":
 				sight = u.attack_range + 0.8
 			var near := nearest_enemy_unit(u.owner, u.pos, sight)
