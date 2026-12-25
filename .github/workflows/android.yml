@@ -91,8 +91,14 @@ jobs:
 
       - name: Install Android build template
         run: |
-          godot --headless --path . --install-android-build-template --quit || true
-          test -f android/build/build.gradle || { echo "Android build template missing"; exit 1; }
+          # The --install-android-build-template flag does nothing headless in 4.8,
+          # so unpack the template the way the editor does.
+          tdir="$HOME/.local/share/godot/export_templates/${GODOT_VERSION}.${GODOT_RELEASE}"
+          rm -rf android/build && mkdir -p android/build
+          unzip -oq "$tdir/android_source.zip" -d android/build
+          echo "${GODOT_VERSION}.${GODOT_RELEASE}" > android/.build_version
+          touch android/build/.gdignore
+          test -f android/build/build.gradle || { echo "Android build template missing"; ls "$tdir"; exit 1; }
 
       - name: Signing key
         env:
