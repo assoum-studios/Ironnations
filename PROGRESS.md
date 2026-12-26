@@ -5,7 +5,7 @@ Read `docs/M4_NOTES.md` first. Owner's go-ahead for M4: one test APK via GitHub 
 
 ## Milestone 4 checklist (update after each part)
 - [x] Part 3 test tools: `scripts/core/test_tools.gd` (one switch `ENABLED`): cheat button "+100k (test)" in the match (100k of every resource, no pop/Settlement limit), "Sandbox (test)" on the main menu (only the human player, no win/lose; flag `--sandbox`), FPS counter always on in test builds. Tests `tests/test_tools.gd`.
-- [x] Part 1 look and weak spots: draw calls + Powder+ check left.
+- [x] Part 1 look and weak spots (done).
   - [x] Melee spacing: attackers aim at a spot around their target (`combat._tick_unit` melee aim), separation checks neighbour cells with 25% more room between soldiers.
   - [x] Sounds: `tools/make_sfx.py` makes 17 new code-made sounds; `scripts/core/sfx.gd` (pool, distance fade, rate limit) wired in `world._setup_sfx` + HUD (click, error, open, coin, horn alert, fanfare/defeat).
   - [x] M4_NOTES points checked in code: colours/rings, worker icon, All soldiers + box select, alert names attacker, X closes menu, rotation.
@@ -14,7 +14,7 @@ Read `docs/M4_NOTES.md` first. Owner's go-ahead for M4: one test APK via GitHub 
   - [x] Dawn/Bronze buildings use the look kit, restyled in `world.gdshader` by instance uniform `age_style` (0 Dawn planks+straw, 1 Bronze plaster+clay tiles, 2 as made). Monument model `monument` added to `tools/look/buildings.py`. Look tools need Blender's `bpy`/`mathutils.bvhtree`; without Blender use a stub with floor-only occlusion (see DECISIONS).
 - [x] Part 2a M4 rules in the sim (`scripts/sim/expansion.gd` + hooks in game_state/combat/economy_bot): Settlement limit + Hall of Laws, demolish rule (economy/special first), capture transfer/destroy/walls change owner, Capital hold countdown (brackets 60/120/180 s, retake stops it, end = all Settlements to captor + defeat), leftovers stay idle and cannot capture, allied victory (`PlayerState.team`, `gs.winners`), trade carts (limit 1 per non-capital Settlement, auto-route farthest, income = rate model in Coin cap, raidable), Monuments (unique forever, race refund 50%, effects incl. Powder/Steam ones, captured with Settlement), bots build Bazaar/carts/Monuments. Tests `tests/test_m4.gd` (21 tests). All 77 tests pass.
 - [x] Part 2b M4 in the HUD/view: build menu "Monuments" (mode `build_mon`, placement with `world._place_variant` -> `state.place_monument`), Bazaar trade cart card + cart count/income, cart/scholar selection text, Monument info, Capital hold countdown label (top), Victory/Defeat screen (never in Sandbox), capture/defeat toasts, capture % on the Settlement label, flag swap on capture (owner change refreshes colours), carts pulled behind trade cart units (`match_view._update_carts`), Bazaar trend arrows + stock. Tests `tests/test_hud_m4.gd`. 80 tests pass.
-- [ ] Final: tools/check.sh passes, one APK via Actions, report to owner.
+- [x] Final: tools/check.sh passed (81 tests, 1797 checks); test APK built from the "[apk]" commit (see Actions run).: tools/check.sh passes, one APK via Actions, report to owner.
 
 ## Look sample (after M3, APPROVED by the owner on 26 Dec 2026: "I love it")
 - One staged battle beside a Crowns town in the normal match scene: run the world scene with `-- --sample` (play it) or `-- --sample --demo` (scripted touches, used for the video). Code: `scripts/world/battle_sample.gd`.
