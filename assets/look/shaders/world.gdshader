@@ -6,6 +6,9 @@ uniform float grass_blend = 0.0;   // rocks: grass creeping up from the ground
 // Age style of buildings: 0 Dawn (timber walls, straw roofs), 1 Bronze (plaster walls,
 // clay tiles), 2 Crowns and later (stone and slate, the model as made).
 instance uniform float age_style = 2.0;
+// Batched buildings and props (MultiMesh): INSTANCE_CUSTOM = team colour rgb, a = 2 + age style.
+varying vec3 v_team;
+varying flat float v_age;
 
 void vertex() {
 	v_tint = pow(COLOR.rgb, vec3(2.2));
@@ -19,6 +22,12 @@ void vertex() {
 		VERTEX += NORMAL * 0.0 + vec3(0.02 * s, 0.05 * sin(TIME * 2.6 + w.x - v_mrw.z * 4.0), 0.16 * s) * v_mrw.z;
 	}
 	v_world = w;
+	v_team = team_color;
+	v_age = age_style;
+	if (INSTANCE_CUSTOM.a > 1.5) {
+		v_team = INSTANCE_CUSTOM.rgb;
+		v_age = INSTANCE_CUSTOM.a - 2.0;
+	}
 }
 
 void fragment() {
@@ -29,8 +38,8 @@ void fragment() {
 	vec2 uv = UV;
 	float mask = v_mask;
 	vec3 recol = vec3(-1.0);
-	if (age_style < 1.5 && v_layer < 4.5) {
-		if (age_style < 0.5) {
+	if (v_age < 1.5 && v_layer < 4.5) {
+		if (v_age < 0.5) {
 			if (lay < 0.5) { lay = 3.0; uv *= 1.9; recol = vec3(0.86, 0.66, 0.46); }        // stone -> planks
 			else if (lay < 1.5) { lay = 7.0; uv *= 0.7; recol = vec3(1.05, 0.84, 0.45); mask *= 0.12; }  // tiles -> straw
 			else if (lay < 2.5) { recol = vec3(0.92, 0.80, 0.62); }                          // daub
@@ -48,9 +57,9 @@ void fragment() {
 		rough = nt.b;
 		metal = 0.0;
 		float l = dot(t, vec3(0.45, 0.45, 0.10));
-		c = mix(t * v_tint, team_color * (0.10 + 2.9 * l) * v_tint, mask);
+		c = mix(t * v_tint, v_team * (0.10 + 2.9 * l) * v_tint, mask);
 	} else {
-		c = mix(v_tint, team_color * v_tint, v_mask);
+		c = mix(v_tint, v_team * v_tint, v_mask);
 	}
 	// darker, damp foot where things stand on the ground
 	float ao = mix(0.30, 1.0, v_ao);

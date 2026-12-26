@@ -28,6 +28,7 @@ var _ghost_mat_ok: StandardMaterial3D
 var _ghost_mat_bad: StandardMaterial3D
 var _rally_flag: Node3D
 var _time := 0.0
+var _batches: Dictionary = {}   # owner colour|age|area -> {mi, items: key -> [Mesh, Transform3D], dirty}: merged meshes
 var _carts: Dictionary = {}     # trade cart unit id -> MeshInstance3D of the cart it pulls
 
 
@@ -93,6 +94,7 @@ func _on_building_added(b: SimBuilding) -> void:
 		var plinth := MeshInstance3D.new()
 		plinth.mesh = _plinth_mesh(b.footprint * 0.95, hi - lo + 0.6)
 		plinth.position.y = 0.06
+		plinth.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF   # at ground level: no visible shadow
 		root.add_child(plinth)
 	var mi := MeshInstance3D.new()
 	mi.name = "Model"
@@ -148,6 +150,7 @@ func _refresh_building(b: SimBuilding, completed_now: bool) -> void:
 	(v.model as MeshInstance3D).mesh = m.mesh
 	(v.model as MeshInstance3D).set_instance_shader_parameter("team_color", p.color)
 	(v.model as MeshInstance3D).set_instance_shader_parameter("age_style", m.get("age_style", 2.0))
+	v.age_style = float(m.get("age_style", 2.0))
 	v.height = m.height
 	v.age = p.age
 	v.owner = b.owner
@@ -167,7 +170,9 @@ func _refresh_building(b: SimBuilding, completed_now: bool) -> void:
 
 func _on_building_removed(b: SimBuilding, _reason: String) -> void:
 	var v: Dictionary = _bviews.get(b.id, {})
+	_batch_drop("b%d" % b.id)
 	if not v.is_empty():
+		(v.model as Node3D).visible = true
 		var root: Node3D = v.root
 		var tw := create_tween()
 		tw.tween_property(root, "position:y", root.position.y - float(v.height), 0.6).set_ease(Tween.EASE_IN)
@@ -294,6 +299,9 @@ func _update_buildings() -> void:
 		if b.complete:
 			model.position.y = 0.0
 			scaffold.visible = false
+			if b.type == "wall" or b.type == "gate":
+				# finished wall pieces are drawn together, one draw call per piece shape
+				model.visible = not _batch_put(model.mesh, "b%d" % b.id, (v.root as Node3D).transform * model.transform, p.color, float(v.get("age_style", 2.0)))
 		else:
 			# Rises out of the ground as it is built.
 			var target := -(1.0 - b.progress) * hgt * 0.92 - 0.15
@@ -323,6 +331,88 @@ func _update_buildings() -> void:
 			label.modulate = IronTheme.GOLD
 		else:
 			label.text = ""
+	_flush_batches()
+
+
+## Finished wall pieces and props are merged into one mesh per owner, age look and
+## 32 m area (plain meshes, so every renderer draws them the same). Rebuilt on change.
+func _batch_put(mesh: Mesh, key: String, xf: Transform3D, team: Color, age: float) -> bool:
+	if mesh == null or mesh.get_surface_count() != 1 or mesh.surface_get_material(0) != LookKit.world_material():
+		return false
+	var cell := Vector2i(floori(xf.origin.x / 32.0), floori(xf.origin.z / 32.0))
+	var bkey := "%s|%.0f|%d|%d" % [team.to_html(false), age, cell.x, cell.y]
+	var bt: Dictionary = _batches.get(bkey, {})
+	if bt.is_empty():
+		var mi := MeshInstance3D.new()
+		mi.name = "Batch"
+		add_child(mi)
+		mi.set_instance_shader_parameter("team_color", team)
+		mi.set_instance_shader_parameter("age_style", age)
+		bt = {"mi": mi, "items": {}, "dirty": true}
+		_batches[bkey] = bt
+	var old: Variant = bt.items.get(key)
+	if old == null or old[0] != mesh or not (old[1] as Transform3D).is_equal_approx(xf):
+		_batch_drop(key)
+		bt.items[key] = [mesh, xf]
+		bt.dirty = true
+	return true
+
+
+func _batch_drop(key: String) -> void:
+	for bt: Dictionary in _batches.values():
+		if bt.items.has(key):
+			bt.items.erase(key)
+			bt.dirty = true
+
+
+func _flush_batches() -> void:
+	for bt: Dictionary in _batches.values():
+		if not bt.dirty:
+			continue
+		bt.dirty = false
+		(bt.mi as MeshInstance3D).mesh = _merge(bt.items.values())
+
+
+static func _merge(items: Array) -> ArrayMesh:
+	var verts := PackedVector3Array()
+	var norms := PackedVector3Array()
+	var cols := PackedColorArray()
+	var uv := PackedVector2Array()
+	var uv2 := PackedVector2Array()
+	var c0 := PackedByteArray()
+	var idx := PackedInt32Array()
+	for it: Array in items:
+		var m: Mesh = it[0]
+		var xf: Transform3D = it[1]
+		for si in m.get_surface_count():
+			var a := m.surface_get_arrays(si)
+			var base := verts.size()
+			verts.append_array(xf * (a[Mesh.ARRAY_VERTEX] as PackedVector3Array))
+			norms.append_array(Transform3D(xf.basis.orthonormalized(), Vector3.ZERO) * (a[Mesh.ARRAY_NORMAL] as PackedVector3Array))
+			cols.append_array(a[Mesh.ARRAY_COLOR])
+			uv.append_array(a[Mesh.ARRAY_TEX_UV])
+			uv2.append_array(a[Mesh.ARRAY_TEX_UV2])
+			c0.append_array(a[Mesh.ARRAY_CUSTOM0])
+			var ii: PackedInt32Array = a[Mesh.ARRAY_INDEX]
+			var start := idx.size()
+			idx.append_array(ii)
+			for k in range(start, idx.size()):
+				idx[k] += base
+	var out := ArrayMesh.new()
+	if verts.is_empty():
+		return out
+	var arr := []
+	arr.resize(Mesh.ARRAY_MAX)
+	arr[Mesh.ARRAY_VERTEX] = verts
+	arr[Mesh.ARRAY_NORMAL] = norms
+	arr[Mesh.ARRAY_COLOR] = cols
+	arr[Mesh.ARRAY_TEX_UV] = uv
+	arr[Mesh.ARRAY_TEX_UV2] = uv2
+	arr[Mesh.ARRAY_CUSTOM0] = c0
+	arr[Mesh.ARRAY_INDEX] = idx
+	out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr, [], {}, Mesh.ARRAY_CUSTOM_RGBA8_UNORM << Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT)
+	out.surface_set_material(0, LookKit.world_material())
+	return out
 
 
 # --- Workers -------------------------------------------------------------------
@@ -691,13 +781,19 @@ func _rebuild_wear() -> void:
 
 ## Places looks-only props (barrels, carts, fires). They block nothing.
 func add_dressing(name: String, p: Vector2, rot := 0.0, owner := 0, s := 1.0) -> void:
-	var mi := MeshInstance3D.new()
-	mi.mesh = LookKit.model(name)
+	# drawn in a batch per prop shape; the node only anchors lights and fire
+	var mi := Node3D.new()
 	mi.position = Vector3(p.x, state.map.height_at(p) - 0.03, p.y)
 	mi.rotation.y = rot
 	mi.scale = Vector3.ONE * s
 	add_child(mi)
-	mi.set_instance_shader_parameter("team_color", state.player(owner).color)
+	if _batch_put(LookKit.model(name), "d%d" % dressing.size(), mi.transform, state.player(owner).color, 2.0):
+		_flush_batches()
+	else:
+		var m := MeshInstance3D.new()
+		m.mesh = LookKit.model(name)
+		mi.add_child(m)
+		m.set_instance_shader_parameter("team_color", state.player(owner).color)
 	dressing.append({"name": name, "pos": p, "rot": rot, "owner": owner, "node": mi})
 	if name == "brazier":
 		var li := OmniLight3D.new()

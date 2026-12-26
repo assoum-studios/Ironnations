@@ -284,7 +284,7 @@ static func _build_decorations(m: MapData, parent: Node3D, quality: int) -> void
 
 
 static func _put(groups: Dictionary, m: MapData, name: String, p: Vector2, rot: float, s: float, tint: Color) -> void:
-	var key := "%s|%d|%d" % [name, int(floor(p.x / 64.0)), int(floor(p.y / 64.0))]
+	var key := "%s|%d|%d" % [name, int(floor(p.x / 96.0)), int(floor(p.y / 96.0))]   # big chunks: fewer draw calls on phones
 	if not groups.has(key):
 		groups[key] = []
 	(groups[key] as Array).append([Transform3D(Basis(Vector3.UP, rot).scaled(Vector3(s, s, s)), Vector3(p.x, m.height_at(p) - 0.04, p.y)), tint])
@@ -304,6 +304,7 @@ static func _chunk(decor: Node3D, name: String, list: Array, quality: int, from:
 	mmi.name = "D_" + name
 	mmi.visibility_range_begin = from
 	mmi.visibility_range_end = to
-	var small := name in ["tuft", "tuft_tall", "flowers", "reeds"]
-	mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF if small or quality < 1 else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+	# Only near trees cast shadows; rocks, bushes, piles and far trees would double their draw calls.
+	var shadow := quality >= 1 and (name.begins_with("tree_") or name.begins_with("pine_")) and not name.ends_with("_far")
+	mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if shadow else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	decor.add_child(mmi)
