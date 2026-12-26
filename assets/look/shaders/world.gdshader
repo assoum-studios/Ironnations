@@ -6,7 +6,6 @@ uniform float grass_blend = 0.0;   // rocks: grass creeping up from the ground
 // Age style of buildings: 0 Dawn (timber walls, straw roofs), 1 Bronze (plaster walls,
 // clay tiles), 2 Crowns and later (stone and slate, the model as made).
 instance uniform float age_style = 2.0;
-// Batched buildings and props (MultiMesh): INSTANCE_CUSTOM = team colour rgb, a = 2 + age style.
 varying vec3 v_team;
 varying flat float v_age;
 
@@ -24,10 +23,6 @@ void vertex() {
 	v_world = w;
 	v_team = team_color;
 	v_age = age_style;
-	if (INSTANCE_CUSTOM.a > 1.5) {
-		v_team = INSTANCE_CUSTOM.rgb;
-		v_age = INSTANCE_CUSTOM.a - 2.0;
-	}
 }
 
 void fragment() {

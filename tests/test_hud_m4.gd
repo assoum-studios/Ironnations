@@ -79,3 +79,31 @@ func test_hold_label_and_end_screen() -> void:
 	w.hud._on_match_over(0)
 	check(w.hud._end_box != null and w.hud._end_box.visible, "end screen shown")
 	w.queue_free()
+
+
+## Later ages reached with the cheat: every building and soldier shows in the real view.
+func test_late_ages_render_everything() -> void:
+	var w := _world(true)
+	var gs: GameState = w.state
+	TestTools.cheat(gs, 0)
+	var cap := gs.capital_of(0)
+	for age in [3, 4]:
+		gs.player(0).age = age
+		var i := 0
+		for b: Dictionary in DataDB.buildings():
+			if b.id in ["settlement", "monument"]:
+				continue
+			var p := cap.pos + Vector2(cos(i * 0.7), sin(i * 0.7)) * (26.0 + i * 3.0)
+			var nb := gs._add_building(0, b.id, p, true)
+			check(nb != null, "%s placed in age %d" % [b.id, age])
+			i += 1
+		for l: Dictionary in DataDB.unit_lines():
+			gs._spawn_unit(0, l.id, cap.pos + Vector2(10, 4))
+		for t in 30:
+			gs.tick()
+			w.view._process(0.1)
+		for b in gs.buildings:
+			var v: Dictionary = w.view._bviews.get(b.id, {})
+			check(not v.is_empty() and (v.model as MeshInstance3D).mesh != null, "view for %s" % b.type)
+		w.hud._update_selection(true)
+	check(not gs.over, "sandbox keeps running")
